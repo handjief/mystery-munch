@@ -1,200 +1,279 @@
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Mystery Munch — Gacha Makan Siang Kampus</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
 </head>
 <body>
-  <!-- TOP BAR -->
-  <header class="topbar">
-    <div class="topbar-inner">
+  <!-- ==================== FIXED LEFT MENU BAR ==================== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-top">
       <div class="brand">
-        <span class="brand-logo">🍱</span>
-        <div>
+        <div class="brand-logo">🍱</div>
+        <div class="brand-text">
           <h1 class="brand-title">Mystery Munch</h1>
-          <span class="brand-sub">Edisi Universitas</span>
+          <span class="brand-sub">Kantin Kampus</span>
         </div>
       </div>
 
-      <div class="player-stats">
-        <div class="stat-pill points-pill" title="Total Poin Kamu">
-          <span>🪙</span>
-          <strong id="total-points">0</strong> Poin
+      <!-- Menu Navigasi Utama -->
+      <div class="nav-section-label">MENU</div>
+      <nav class="side-nav" aria-label="Navigasi Utama">
+        <button class="tab-btn active" data-tab="tab-arena">
+          <span class="tab-icon">🎰</span>
+          <span class="tab-label">Arena Spin</span>
+          <span class="nav-pill accent hidden" id="nav-quest-dot">Aktif</span>
+        </button>
+        <button class="tab-btn" data-tab="tab-reviews">
+          <span class="tab-icon">📷</span>
+          <span class="tab-label">Tembok Review</span>
+          <span class="nav-pill mono" id="nav-review-count">0</span>
+        </button>
+        <button class="tab-btn" data-tab="tab-jurnal">
+          <span class="tab-icon">📖</span>
+          <span class="tab-label">Jurnal Makan</span>
+          <span class="nav-pill mono" id="nav-dex-count">0/0</span>
+        </button>
+        <button class="tab-btn" data-tab="tab-paspor">
+          <span class="tab-icon">🛂</span>
+          <span class="tab-label">Paspor Fakultas</span>
+          <span class="nav-pill mono" id="nav-stamp-count">0/5</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Footer Sidebar: Profil Pemain & Status Harian -->
+    <div class="sidebar-bottom">
+      <div class="daily-strip">
+        <div class="daily-item">
+          <span>Reroll Gratis</span>
+          <strong class="mono" id="sidebar-reroll-count">1x</strong>
         </div>
-        <div class="stat-pill level-pill" id="level-badge" title="Gelar Kuliner Saat Ini">
-          <span id="level-icon">🐣</span>
-          <span id="level-title">Maba Kelaparan</span>
+        <div class="daily-divider"></div>
+        <div class="daily-item">
+          <span>Warung Tutup</span>
+          <strong class="mono" id="sidebar-closed-count">0</strong>
+        </div>
+      </div>
+
+      <div class="profile-box">
+        <div class="profile-row">
+          <div class="level-avatar" id="level-icon">🐣</div>
+          <div class="level-info">
+            <strong class="level-title" id="level-title">Maba Kelaparan</strong>
+            <span class="points-inline">🪙 <strong id="total-points">0</strong> Poin</span>
+          </div>
+        </div>
+        <div class="xp-block">
+          <div class="xp-labels">
+            <span id="xp-next-label">Level berikutnya</span>
+            <span class="mono" id="xp-ratio-label">0 / 100</span>
+          </div>
+          <div class="xp-bar-track">
+            <div class="xp-bar-fill" id="xp-bar-fill" style="width: 0%"></div>
+          </div>
         </div>
       </div>
     </div>
+  </aside>
 
-    <!-- NAVIGASI 3 TAB -->
-    <nav class="nav-tabs" aria-label="Navigasi Utama">
-      <button class="tab-btn active" data-tab="tab-arena">🎰 Arena Spin</button>
-      <button class="tab-btn" data-tab="tab-jurnal">📖 Jurnal Makan</button>
-      <button class="tab-btn" data-tab="tab-paspor">🛂 Paspor Fakultas</button>
-    </nav>
-  </header>
-
-  <!-- KONTEN UTAMA (SINGLE-COLUMN CENTERED) -->
-  <main class="container">
-    <!-- ==================== TAB 1: ARENA SPIN ==================== -->
+  <!-- ==================== AREA KONTEN UTAMA ==================== -->
+  <main class="main-workspace">
+    <!-- ==================== TAB 1: ARENA SPIN (CLEAN & FOCUSED) ==================== -->
     <section id="tab-arena" class="tab-panel active">
-      <!-- Pemilih Mode Spin -->
-      <div class="card mode-card">
-        <div class="section-label">PILIH MODE GACHA</div>
-        <div class="mode-selector" role="group" aria-label="Mode Spin">
+      <div class="arena-wrapper">
+        <header class="page-header">
+          <div>
+            <h2>Arena Spin</h2>
+            <p>Bingung mau makan di kantin mana? Pilih mode dan biarkan mesin menentukan takdirmu.</p>
+          </div>
+        </header>
+
+        <!-- Pemilih Mode (Segmented Control) -->
+        <div class="mode-bar" role="group" aria-label="Mode Spin">
           <button class="mode-btn active" data-mode="makan_siang">
-            🍛 Makan Siang
-            <small>+10 Poin Dasar</small>
+            <span>🍛 Makan Siang</span>
+            <small>+10 Poin</small>
           </button>
           <button class="mode-btn" data-mode="paket_komplit">
-            🍱 Paket Komplit
+            <span>🍱 Paket Komplit</span>
             <small>Makan + Minum</small>
           </button>
           <button class="mode-btn" data-mode="jajan">
-            🧋 Jajan / Ngemil
-            <small>+5 Poin Dasar</small>
+            <span>🧋 Jajan / Ngemil</span>
+            <small>+5 Poin</small>
           </button>
         </div>
-      </div>
 
-      <!-- Mesin Slot Arcade -->
-      <div class="card slot-machine">
-        <div class="slot-header">
-          <span class="arcade-dot"></span>
-          <span>MESIN TAKDIR MAKAN SIANG</span>
-          <span class="arcade-dot"></span>
-        </div>
+        <!-- Mesin Slot Minimalis -->
+        <div class="surface-card slot-stage">
+          <div class="reels-grid reels-3" id="reels-container">
+            <div class="reel-box" id="reel-1">
+              <div class="reel-label">FAKULTAS</div>
+              <div class="reel-window">
+                <div class="reel-value" id="reel-val-1">Siap Spin</div>
+              </div>
+            </div>
 
-        <div class="reels-grid reels-3" id="reels-container">
-          <div class="reel-box" id="reel-1">
-            <div class="reel-label">FAKULTAS</div>
-            <div class="reel-window">
-              <div class="reel-value" id="reel-val-1">❓ Siap Spin</div>
+            <div class="reel-box" id="reel-2">
+              <div class="reel-label">WARUNG</div>
+              <div class="reel-window">
+                <div class="reel-value" id="reel-val-2">Menunggu</div>
+              </div>
+            </div>
+
+            <div class="reel-box" id="reel-3">
+              <div class="reel-label" id="reel-label-3">MAKANAN BERAT</div>
+              <div class="reel-window">
+                <div class="reel-value" id="reel-val-3">Misteri</div>
+              </div>
+            </div>
+
+            <div class="reel-box hidden" id="reel-4">
+              <div class="reel-label">MINUMAN</div>
+              <div class="reel-window">
+                <div class="reel-value" id="reel-val-4">Pasangan</div>
+              </div>
             </div>
           </div>
 
-          <div class="reel-box" id="reel-2">
-            <div class="reel-label">WARUNG</div>
-            <div class="reel-window">
-              <div class="reel-value" id="reel-val-2">❓ Menunggu</div>
+          <div class="slot-actions">
+            <button class="btn btn-primary btn-spin" id="btn-spin">
+              🎲 Spin Sekarang
+            </button>
+            <button class="btn btn-secondary hidden" id="btn-reroll">
+              🔄 Reroll (<span id="reroll-cost-label">Gratis 1x</span>)
+            </button>
+          </div>
+
+          <p class="hint-text" id="reroll-hint">
+            Jatah reroll gratis hari ini: <strong id="free-reroll-count">1</strong>x · Setelahnya <span class="mono">20 Poin</span>
+          </p>
+        </div>
+
+        <!-- Kartu Misi Aktif -->
+        <div class="surface-card quest-panel hidden" id="active-quest-card">
+          <div class="quest-top">
+            <div class="quest-badges">
+              <span class="pill pill-dark">🎯 Misi Aktif</span>
+              <span class="pill pill-muted hidden" id="quest-repeat-badge">Misi Ulangan (50% Poin)</span>
+              <span class="pill pill-accent hidden" id="quest-newfac-badge">✨ Fakultas Baru (+50 Poin)</span>
             </div>
           </div>
 
-          <div class="reel-box" id="reel-3">
-            <div class="reel-label" id="reel-label-3">MAKANAN BERAT</div>
-            <div class="reel-window">
-              <div class="reel-value" id="reel-val-3">❓ Misteri</div>
+          <div class="quest-main">
+            <div class="quest-icon-badge" id="quest-icon-badge">🍽️</div>
+            <div class="quest-title-group">
+              <h3 class="quest-menu-title" id="quest-menu-name">Nama Menu</h3>
+              <p class="quest-warung-name" id="quest-warung-name">Nama Warung • Fakultas</p>
             </div>
           </div>
 
-          <div class="reel-box hidden" id="reel-4">
-            <div class="reel-label">MINUMAN</div>
-            <div class="reel-window">
-              <div class="reel-value" id="reel-val-4">❓ Pasangan</div>
+          <div class="quest-meta-grid">
+            <div class="meta-tile">
+              <span class="meta-label">Estimasi Harga</span>
+              <strong class="mono" id="quest-harga">Rp 0</strong>
+            </div>
+            <div class="meta-tile">
+              <span class="meta-label">Potensi Poin</span>
+              <strong class="mono text-accent" id="quest-points-est">+10 s/d +120</strong>
             </div>
           </div>
-        </div>
 
-        <div class="spin-actions">
-          <button class="btn btn-primary btn-spin" id="btn-spin">
-            🎲 SPIN SEKARANG!
-          </button>
-          <button class="btn btn-secondary hidden" id="btn-reroll">
-            🔄 Reroll (<span id="reroll-cost-label">Gratis 1x</span>)
-          </button>
-        </div>
-        <p class="hint-text" id="reroll-hint">
-          Jatah reroll gratis hari ini: <strong id="free-reroll-count">1</strong>x (berikutnya 20 Poin)
-        </p>
-      </div>
-
-      <!-- Kartu Misi Aktif -->
-      <div class="card quest-card hidden" id="active-quest-card">
-        <div class="quest-badge-row">
-          <span class="quest-tag">🎯 MISI AKTIF</span>
-          <span class="quest-repeat-tag hidden" id="quest-repeat-badge">Misi Ulangan (50% Poin)</span>
-          <span class="quest-newfac-tag hidden" id="quest-newfac-badge">✨ Fakultas Baru (+50 Poin!)</span>
-        </div>
-
-        <h2 class="quest-menu-title" id="quest-menu-name">Nama Menu</h2>
-        <p class="quest-warung-name" id="quest-warung-name">Nama Warung • Fakultas</p>
-
-        <div class="quest-details">
-          <div class="detail-row">
-            <span>💰 Estimasi Harga:</span>
-            <strong id="quest-harga">Rp 0</strong>
-          </div>
-          <div class="detail-row hidden" id="quest-drink-row">
-            <span>🥤 Paket Minuman:</span>
+          <div class="drink-strip hidden" id="quest-drink-row">
+            <span>🥤 Minuman Pasangan:</span>
             <strong id="quest-drink-info">-</strong>
           </div>
-          <div class="detail-row">
-            <span>⭐ Potensi Poin:</span>
-            <strong id="quest-points-est">+10 s/d +120 Poin</strong>
-          </div>
-        </div>
 
-        <div class="quest-buttons">
-          <button class="btn btn-primary" id="btn-open-complete">
-            📸 Selesaikan Misi (Upload Bukti)
-          </button>
-          <button class="btn btn-danger-outline" id="btn-report-closed">
-            🚫 Lapor Warung Tutup / Habis!
-          </button>
-        </div>
-      </div>
-
-      <!-- Tembok Review (Polaroid Feed) -->
-      <div class="polaroid-section">
-        <div class="section-header-row">
-          <h3>📷 Tembok Review Mahasiswa</h3>
-          <span class="badge-count" id="review-total-badge">0 Review</span>
-        </div>
-        <div class="polaroid-grid" id="polaroid-feed">
-          <div class="empty-state">
-            Belum ada bukti makan siang yang diunggah. Ayo spin dan taklukkan kantin pertamamu!
+          <div class="quest-actions">
+            <button class="btn btn-primary" id="btn-open-complete">
+              📸 Selesaikan & Upload Bukti
+            </button>
+            <button class="btn btn-ghost-danger" id="btn-report-closed">
+              🚫 Warung Tutup / Habis
+            </button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- ==================== TAB 2: JURNAL MAKAN (POKEDEX) ==================== -->
-    <section id="tab-jurnal" class="tab-panel">
-      <div class="card intro-banner">
-        <h2>📖 Jurnal Makan (Pokédex Kantin)</h2>
-        <p>Kumpulkan seluruh menu dari 5 fakultas! Item yang belum pernah di-spin akan tampil sebagai siluet misteri.</p>
+    <!-- ==================== TAB 2: TEMBOK REVIEW ==================== -->
+    <section id="tab-reviews" class="tab-panel">
+      <header class="page-header">
+        <div>
+          <h2>Tembok Review Mahasiswa</h2>
+          <p>Koleksi foto bukti makan siang dan ulasan jujur dari setiap misi yang telah diselesaikan.</p>
+        </div>
+        <span class="header-counter mono" id="review-total-badge">0 Review</span>
+      </header>
+
+      <div class="polaroid-grid" id="polaroid-feed">
+        <div class="empty-state">
+          Belum ada bukti makan siang yang diunggah. Ayo spin di Arena dan taklukkan kantin pertamamu!
+        </div>
       </div>
+    </section>
+
+    <!-- ==================== TAB 3: JURNAL MAKAN (POKEDEX) ==================== -->
+    <section id="tab-jurnal" class="tab-panel">
+      <header class="page-header">
+        <div>
+          <h2>Jurnal Makan</h2>
+          <p>Kumpulkan seluruh menu dari 5 fakultas. Item yang belum pernah di-spin akan tampil sebagai siluet misteri.</p>
+        </div>
+        <div class="filter-pills" id="dex-filters">
+          <button class="filter-btn active" data-filter="all">Semua</button>
+          <button class="filter-btn" data-filter="mastered">Terbuka</button>
+          <button class="filter-btn" data-filter="discovered">Ditemukan</button>
+          <button class="filter-btn" data-filter="locked">Misteri</button>
+        </div>
+      </header>
+
       <div id="pokedex-container"></div>
     </section>
 
-    <!-- ==================== TAB 3: PASPOR FAKULTAS ==================== -->
+    <!-- ==================== TAB 4: PASPOR FAKULTAS ==================== -->
     <section id="tab-paspor" class="tab-panel">
-      <div class="card intro-banner">
-        <h2>🛂 Paspor Kuliner 5 Fakultas</h2>
-        <p>Selesaikan minimal 1 misi di setiap fakultas untuk menyalakan stempel digital dan mengukir tanggal kunjungan pertamamu.</p>
-      </div>
+      <header class="page-header">
+        <div>
+          <h2>Paspor Kuliner 5 Fakultas</h2>
+          <p>Selesaikan minimal 1 misi di setiap fakultas untuk menyalakan stempel digital dan mengukir tanggal kunjungan pertamamu.</p>
+        </div>
+      </header>
 
       <div class="stats-summary-grid">
-        <div class="card mini-stat">
-          <span class="mini-stat-num" id="stat-stamps">0 / 5</span>
-          <span class="mini-stat-label">Stempel Fakultas</span>
+        <div class="surface-card mini-stat">
+          <span class="mini-stat-icon">🛂</span>
+          <div>
+            <span class="mini-stat-num mono" id="stat-stamps">0 / 5</span>
+            <span class="mini-stat-label">Stempel Fakultas</span>
+          </div>
         </div>
-        <div class="card mini-stat">
-          <span class="mini-stat-num" id="stat-mastered">0</span>
-          <span class="mini-stat-label">Menu Terbuka Penuh</span>
+        <div class="surface-card mini-stat">
+          <span class="mini-stat-icon">⭐</span>
+          <div>
+            <span class="mini-stat-num mono" id="stat-mastered">0</span>
+            <span class="mini-stat-label">Menu Terbuka Penuh</span>
+          </div>
         </div>
-        <div class="card mini-stat">
-          <span class="mini-stat-num" id="stat-missions">0</span>
-          <span class="mini-stat-label">Total Misi Selesai</span>
+        <div class="surface-card mini-stat">
+          <span class="mini-stat-icon">🏆</span>
+          <div>
+            <span class="mini-stat-num mono" id="stat-missions">0</span>
+            <span class="mini-stat-label">Total Misi Selesai</span>
+          </div>
         </div>
       </div>
 
-      <div class="passport-grid" id="passport-stamps-grid"></div>
+      <div class="surface-card passport-booklet">
+        <div class="booklet-header mono">CAMPUS CULINARY PASSPORT • OFFICIAL STAMPS</div>
+        <div class="passport-grid" id="passport-stamps-grid"></div>
+      </div>
     </section>
   </main>
 
@@ -202,26 +281,25 @@
   <div class="modal-backdrop hidden" id="complete-modal" role="dialog" aria-modal="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h3>🏆 Selesaikan Misi Makan</h3>
+        <div>
+          <h3>🏆 Selesaikan Misi Makan</h3>
+          <p class="modal-quest-summary" id="modal-quest-label">Menu • Warung</p>
+        </div>
         <button class="modal-close" id="btn-close-modal" aria-label="Tutup">✕</button>
       </div>
 
       <form id="complete-form">
-        <p class="modal-quest-summary" id="modal-quest-label">Menu • Warung</p>
-
-        <!-- Upload Foto -->
         <div class="form-group">
           <label for="input-photo">
             📸 Foto Makanan / Warung <span class="point-chip">+40 Poin</span>
           </label>
           <input type="file" id="input-photo" accept="image/*" />
-          <small class="form-help">Opsional (boleh dikosongkan). Foto otomatis dikompresi agar ringan.</small>
+          <small class="form-help">Opsional. Foto otomatis dikompresi agar ringan.</small>
           <div class="photo-preview-box hidden" id="photo-preview-box">
             <img id="photo-preview-img" alt="Pratinjau foto makanan" />
           </div>
         </div>
 
-        <!-- Rating Bintang -->
         <div class="form-group">
           <label>⭐ Rating Rasa & Pelayanan</label>
           <div class="star-picker" id="star-picker">
@@ -233,7 +311,6 @@
           </div>
         </div>
 
-        <!-- Review Singkat -->
         <div class="form-group">
           <label for="input-review">
             ✍️ Review Singkat <span class="point-chip">+20 Poin (min. 15 karakter)</span>
@@ -242,11 +319,9 @@
           <small class="form-help" id="review-char-counter">0 / 15 karakter (opsional)</small>
         </div>
 
-        <div class="modal-actions">
-          <button type="submit" class="btn btn-primary btn-full" id="btn-submit-mission">
-            ✅ Klaim Poin & Selesaikan Misi
-          </button>
-        </div>
+        <button type="submit" class="btn btn-primary btn-full" id="btn-submit-mission">
+          ✅ Klaim Poin & Selesaikan Misi
+        </button>
       </form>
     </div>
   </div>
@@ -254,9 +329,7 @@
   <!-- Toast Notifikasi -->
   <div class="toast hidden" id="toast-msg"></div>
 
-  <!-- Inject state awal dari Python ke JavaScript -->
-    <div id="app-bootstrap" data-initial-state='{{ initial_state | tojson }}'></div>
+  <div id="app-bootstrap" data-initial-state='{{ initial_state | tojson }}'></div>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
-

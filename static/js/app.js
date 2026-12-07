@@ -1,4 +1,3 @@
-
 // static/js/app.js
 // ==============================================================================
 // LOGIKA INTERAKSI BROWSER, ANIMASI SLOT, & KOMPRESI GAMBAR - MYSTERY MUNCH
@@ -8,12 +7,13 @@ const bootstrapEl = document.getElementById("app-bootstrap");
 let appState = bootstrapEl?.dataset.initialState
   ? JSON.parse(bootstrapEl.dataset.initialState)
   : window.INITIAL_STATE;
+
 let selectedMode = "makan_siang";
 let selectedRating = 5;
+let dexFilter = "all";
 let compressedPhotoBase64 = null;
 let isSpinning = false;
 
-// Ambil tanggal lokal perangkat dalam format YYYY-MM-DD
 function getLocalDateString() {
   const now = new Date();
   const y = now.getFullYear();
@@ -32,6 +32,13 @@ function showToast(message) {
 
 function formatRupiah(num) {
   return "Rp " + Number(num || 0).toLocaleString("id-ID");
+}
+
+function updateStarButtons(val) {
+  selectedRating = val;
+  document.querySelectorAll(".star-btn").forEach((b) => {
+    b.classList.toggle("active", Number(b.dataset.val) <= selectedRating);
+  });
 }
 
 // ------------------------------------------------------------------------------
@@ -97,7 +104,6 @@ function animateSlotMachine(quest, lockFacultyBox = false) {
       const valEl = document.getElementById(`reel-val-${idx}`);
       box.classList.remove("locked-pop");
 
-      // Jika lapor warung tutup, Kotak 1 (Fakultas) dikunci dan tidak ikut berputar
       if (idx === 1 && lockFacultyBox) {
         valEl.textContent = finalTexts[1];
         return;
@@ -188,7 +194,7 @@ async function triggerReportClosed() {
 }
 
 // ------------------------------------------------------------------------------
-// 4. RENDER UI (TOP BAR, MISI AKTIF, POLAROID, POKEDEX, PASPOR)
+// 4. RENDER UI (SIDEBAR, MISI AKTIF, POLAROID, POKEDEX, PASPOR)
 // ------------------------------------------------------------------------------
 function updateModeUI(mode) {
   selectedMode = mode;
@@ -215,15 +221,41 @@ function updateModeUI(mode) {
   }
 }
 
-function renderTopBar() {
+function renderSidebar() {
   document.getElementById("total-points").textContent = appState.points;
   document.getElementById("level-icon").textContent = appState.level.ikon;
   document.getElementById("level-title").textContent = appState.level.gelar;
 
+  const nextLvl = appState.next_level;
+  if (nextLvl) {
+    const floorPts = appState.level.min_poin || 0;
+    const span = Math.max(1, nextLvl.min_poin - floorPts);
+    const pct = Math.min(100, Math.max(0, Math.round(((appState.points - floorPts) / span) * 100)));
+    document.getElementById("xp-next-label").textContent = `Next: ${nextLvl.gelar}`;
+    document.getElementById("xp-ratio-label").textContent = `${appState.points} / ${nextLvl.min_poin}`;
+    document.getElementById("xp-bar-fill").style.width = `${pct}%`;
+  } else {
+    document.getElementById("xp-next-label").textContent = "Level Maksimal!";
+    document.getElementById("xp-ratio-label").textContent = "MAX";
+    document.getElementById("xp-bar-fill").style.width = "100%";
+  }
+
   const freeLeft = appState.free_rerolls_left;
   document.getElementById("free-reroll-count").textContent = freeLeft;
+  document.getElementById("sidebar-reroll-count").textContent = `${freeLeft}x`;
+  document.getElementById("sidebar-closed-count").textContent = (appState.closed_warungs_today || []).length;
   document.getElementById("reroll-cost-label").textContent =
     freeLeft > 0 ? `Gratis ${freeLeft}x` : `-${appState.config.biaya_reroll} Poin`;
+
+  document.getElementById("nav-quest-dot").classList.toggle("hidden", !appState.active_quest);
+  document.getElementById("nav-review-count").textContent = (appState.reviews || []).length;
+
+  let totalMenus = 0;
+  appState.faculties.forEach((f) => f.warung.forEach((w) => (totalMenus += w.menu.length)));
+  const unlockedMenus = Object.keys(appState.menu_status || {}).length;
+  document.getElementById("nav-dex-count").textContent = `${unlockedMenus}/${totalMenus}`;
+  document.getElementById("nav-stamp-count").textContent =
+    `${Object.keys(appState.passport || {}).length}/${appState.faculties.length}`;
 }
 
 function renderActiveQuest() {
@@ -236,16 +268,12 @@ function renderActiveQuest() {
     card.classList.add("hidden");
     rerollBtn.classList.add("hidden");
     spinBtn.disabled = isSpinning;
-    spinBtn.textContent = "🎲 SPIN SEKARANG!";
+    spinBtn.textContent = "🎲 Spin Sekarang";
     return;
   }
 
   spinBtn.disabled = true;
   spinBtn.textContent = "🎯 Misi Sedang Berjalan";
-  updateModeUI(quest.mode);
-  card.classList.remove("hidden");
-  rerollBtn.classList.remove("hidden");
-
   updateModeUI(quest.mode);
   card.classList.remove("hidden");
   rerollBtn.classList.remove("hidden");
@@ -259,7 +287,8 @@ function renderActiveQuest() {
       : "-";
   }
 
-  document.getElementById("quest-menu-name").textContent = `${quest.menu_ikon} ${quest.menu_nama}`;
+  document.getElementById("quest-icon-badge").textContent = quest.menu_ikon || "🍽️";
+  document.getElementById("quest-menu-name").textContent = quest.menu_nama;
   document.getElementById("quest-warung-name").textContent = `${quest.warung_nama} • ${quest.faculty_nama}`;
 
   const totalHarga = quest.menu_harga + (quest.drink_harga || 0);
@@ -269,7 +298,7 @@ function renderActiveQuest() {
   if (quest.mode === "paket_komplit" && quest.drink_nama) {
     drinkRow.classList.remove("hidden");
     const fallbackNote = quest.drink_is_fallback
-      ? ` (diambil dari ${quest.drink_warung_nama})`
+      ? ` (dari ${quest.drink_warung_nama})`
       : " (warung sama)";
     document.getElementById("quest-drink-info").textContent = `${quest.drink_nama}${fallbackNote}`;
   } else {
@@ -290,7 +319,7 @@ function renderPolaroidFeed() {
   document.getElementById("review-total-badge").textContent = `${reviews.length} Review`;
 
   if (!reviews.length) {
-    feed.innerHTML = `<div class="empty-state">Belum ada bukti makan siang yang diunggah. Ayo spin dan taklukkan kantin pertamamu!</div>`;
+    feed.innerHTML = `<div class="empty-state">Belum ada bukti makan siang yang diunggah. Ayo spin di Arena dan taklukkan kantin pertamamu!</div>`;
     return;
   }
 
@@ -327,52 +356,60 @@ function renderPokedex() {
       const unlockedCount = allItems.filter((m) => statusMap[m.id]).length;
       const pct = allItems.length ? Math.round((unlockedCount / allItems.length) * 100) : 0;
 
-      const cardsHtml = allItems
-        .map((item) => {
-          const entry = statusMap[item.id];
-          if (!entry) {
-            return `
-              <div class="dex-item locked">
-                <div class="dex-visual"><span class="dex-icon">${item.ikon}</span></div>
-                <div class="dex-name">???</div>
-                <div class="dex-sub">Warung ???</div>
-                <span class="dex-status-badge">🔒 Misteri</span>
-              </div>
-            `;
-          }
+      const filteredItems = allItems.filter((item) => {
+        const entry = statusMap[item.id];
+        const st = !entry ? "locked" : entry.status;
+        return dexFilter === "all" || dexFilter === st;
+      });
 
-          if (entry.status === "discovered") {
-            return `
-              <div class="dex-item discovered">
-                <div class="dex-visual"><span class="dex-icon">${item.ikon}</span></div>
-                <div class="dex-name">${item.nama}</div>
-                <div class="dex-sub">${item.warung_nama}</div>
-                <span class="dex-status-badge">👀 Belum Dikunjungi</span>
-              </div>
-            `;
-          }
+      const cardsHtml = filteredItems.length
+        ? filteredItems
+            .map((item) => {
+              const entry = statusMap[item.id];
+              if (!entry) {
+                return `
+                  <div class="dex-item locked">
+                    <div class="dex-visual"><span class="dex-icon">${item.ikon}</span></div>
+                    <div class="dex-name">???</div>
+                    <div class="dex-sub">Warung ???</div>
+                    <span class="dex-status-badge">🔒 Misteri</span>
+                  </div>
+                `;
+              }
 
-          const visual = entry.photo
-            ? `<img src="${entry.photo}" alt="${item.nama}" />`
-            : `<span class="dex-icon">${item.ikon}</span>`;
-          const stars = "★".repeat(entry.rating || 5);
+              if (entry.status === "discovered") {
+                return `
+                  <div class="dex-item discovered">
+                    <div class="dex-visual"><span class="dex-icon">${item.ikon}</span></div>
+                    <div class="dex-name">${item.nama}</div>
+                    <div class="dex-sub">${item.warung_nama}</div>
+                    <span class="dex-status-badge">👀 Belum Dikunjungi</span>
+                  </div>
+                `;
+              }
 
-          return `
-            <div class="dex-item mastered">
-              <div class="dex-visual">${visual}</div>
-              <div class="dex-name">${item.nama}</div>
-              <div class="dex-sub">${item.warung_nama} • ${stars}</div>
-              <span class="dex-status-badge">✅ Terbuka Penuh</span>
-            </div>
-          `;
-        })
-        .join("");
+              const visual = entry.photo
+                ? `<img src="${entry.photo}" alt="${item.nama}" />`
+                : `<span class="dex-icon">${item.ikon}</span>`;
+              const stars = "★".repeat(entry.rating || 5);
+
+              return `
+                <div class="dex-item mastered">
+                  <div class="dex-visual">${visual}</div>
+                  <div class="dex-name">${item.nama}</div>
+                  <div class="dex-sub">${item.warung_nama} • ${stars}</div>
+                  <span class="dex-status-badge">✅ Terbuka Penuh</span>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="empty-state">Tidak ada menu di kategori filter ini.</div>`;
 
       return `
-        <div class="card faculty-journal-card">
+        <div class="surface-card faculty-journal-card">
           <div class="journal-header">
             <h3>${fac.ikon} ${fac.nama}</h3>
-            <strong>${unlockedCount} / ${allItems.length} Terbuka</strong>
+            <strong class="mono">${unlockedCount} / ${allItems.length}</strong>
           </div>
           <div class="progress-bar-bg">
             <div class="progress-bar-fill" style="width: ${pct}%"></div>
@@ -399,10 +436,10 @@ function renderPassport() {
       const stamp = passport[fac.id];
       return `
         <div class="stamp-card ${stamp ? "unlocked" : ""}">
-          <div class="stamp-icon">${fac.ikon}</div>
+          <div class="stamp-seal">${fac.ikon}</div>
           <div class="stamp-title">${fac.nama}</div>
-          <div class="stamp-date">
-            ${stamp ? `✅ Dikunjungi: ${stamp.visited_date} (${stamp.visits}x)` : "🔒 Belum Dikunjungi"}
+          <div class="stamp-date mono">
+            ${stamp ? `✅ ${stamp.visited_date} • ${stamp.visits}x` : "🔒 BELUM DIKUNJUNGI"}
           </div>
         </div>
       `;
@@ -411,7 +448,7 @@ function renderPassport() {
 }
 
 function renderAll() {
-  renderTopBar();
+  renderSidebar();
   renderActiveQuest();
   renderPolaroidFeed();
   renderPokedex();
@@ -422,7 +459,6 @@ function renderAll() {
 // 5. EVENT LISTENERS
 // ------------------------------------------------------------------------------
 document.addEventListener("DOMContentLoaded", async () => {
-  // Sinkronkan tanggal lokal perangkat saat halaman pertama dibuka
   try {
     const res = await fetch("/api/sync", {
       method: "POST",
@@ -435,13 +471,24 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   renderAll();
 
-  // Navigasi 3 Tab
+  // Navigasi 4 Tab
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
       document.getElementById(btn.dataset.tab).classList.add("active");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+
+  // Filter Pokédex
+  document.querySelectorAll(".filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      dexFilter = btn.dataset.filter;
+      document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderPokedex();
     });
   });
 
@@ -463,6 +510,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const q = appState.active_quest;
     if (!q) return;
     compressedPhotoBase64 = null;
+    updateStarButtons(5);
     document.getElementById("complete-form").reset();
     document.getElementById("photo-preview-box").classList.add("hidden");
     document.getElementById("review-char-counter").textContent = "0 / 15 karakter (opsional)";
@@ -472,6 +520,10 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   document.getElementById("btn-close-modal").addEventListener("click", () => {
     modal.classList.add("hidden");
+  });
+
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) modal.classList.add("hidden");
   });
 
   // Kompresi foto saat user memilih file
@@ -489,12 +541,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Star rating picker
   document.querySelectorAll(".star-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      selectedRating = Number(btn.dataset.val);
-      document.querySelectorAll(".star-btn").forEach((b) => {
-        b.classList.toggle("active", Number(b.dataset.val) <= selectedRating);
-      });
-    });
+    btn.addEventListener("click", () => updateStarButtons(Number(btn.dataset.val)));
   });
 
   // Penghitung karakter review
@@ -534,4 +581,3 @@ document.addEventListener("DOMContentLoaded", async () => {
     showToast(`🎉 Misi Selesai! Kamu mendapat +${data.summary.earned_points} Poin${repeatNote}!`);
   });
 });
-
