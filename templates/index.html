@@ -87,9 +87,9 @@
     </div>
   </aside>
 
-  <!-- ==================== AREA KONTEN UTAMA ==================== -->
+<!-- ==================== AREA KONTEN UTAMA ==================== -->
   <main class="main-workspace">
-    <!-- ==================== TAB 1: ARENA SPIN ==================== -->
+<!-- ==================== TAB 1: ARENA SPIN ==================== -->
     <section id="tab-arena" class="tab-panel active">
       <div class="arena-wrapper">
         <header class="page-header">
@@ -97,16 +97,39 @@
             <h2>Arena Spin</h2>
             <p>Bingung mau makan di kantin mana? Pilih mode dan biarkan mesin menentukan takdirmu.</p>
           </div>
+          <div class="filter-pills arena-subtabs" id="arena-mode-tabs" role="tablist" aria-label="Mode Arena">
+            <button type="button" class="filter-btn active" data-arena-tab="solo" role="tab" aria-selected="true">
+              🧍 Solo Quest
+            </button>
+            <button type="button" class="filter-btn" data-arena-tab="team" role="tab" aria-selected="false">
+              👥 Team Quest
+            </button>
+          </div>
         </header>
 
-        <!-- Panel Party (Makan Bareng Maks. 6 Pemain) -->
-        <div class="surface-card party-panel" id="party-panel">
+        <!-- Info Pengunci di Tab Solo jika sedang tergabung di Party -->
+        <div class="surface-card arena-notice-card hidden" id="solo-party-lock-notice">
+          <div class="arena-notice-icon">👥</div>
+          <h3>Kamu Sedang di Dalam Party (<span class="mono" id="solo-party-code-ref">------</span>)</h3>
+          <p>Untuk menjaga 1 quest aktif per pemain, selesaikan misi di <strong>Team Quest</strong> atau keluar dari Party terlebih dahulu untuk bermain Solo.</p>
+          <div class="arena-notice-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-goto-team-tab">
+              Buka Team Quest
+            </button>
+            <button type="button" class="btn btn-ghost-danger btn-sm" id="btn-solo-leave-party">
+              Keluar dari Party
+            </button>
+          </div>
+        </div>
+
+        <!-- Panel Party (Hanya tampil di Tab Team Quest) -->
+        <div class="surface-card party-panel hidden" id="party-panel">
           <!-- Tampilan saat belum bergabung ke Party -->
           <div class="party-idle-view" id="party-idle-view">
             <div class="party-idle-info">
               <div class="party-title-row">
                 <span class="party-badge-icon">🎉</span>
-                <strong>Mode Party</strong>
+                <strong>Team Quest (Party)</strong>
                 <span class="pill pill-muted">Maks. 6 Orang</span>
               </div>
               <p class="party-desc">Makan bareng teman di 1 warung yang sama dengan menu acak yang berbeda-beda.</p>
@@ -158,109 +181,119 @@
           </div>
         </div>
 
-        <!-- Pemilih Mode (Segmented Control) -->
-        <div class="mode-bar" role="group" aria-label="Mode Spin">
-          <button class="mode-btn active" data-mode="makan_siang">
-            <span>🍛 Makan Siang</span>
-            <small>+10 Poin</small>
-          </button>
-          <button class="mode-btn" data-mode="paket_komplit">
-            <span>🍱 Paket Komplit</span>
-            <small>+20 Poin • Makan + Minum</small>
-          </button>
-          <button class="mode-btn" data-mode="jajan">
-            <span>🧋 Jajan / Ngemil</span>
-            <small>+5 Poin</small>
-          </button>
+        <!-- Info di Tab Team saat belum masuk Party -->
+        <div class="surface-card arena-notice-card hidden" id="team-empty-notice">
+          <div class="arena-notice-icon">🎰</div>
+          <h3>Belum Ada Party Aktif</h3>
+          <p>Klik <strong>Buat Party</strong> untuk mendapatkan kode undangan, atau masukkan kode dari temanmu di panel atas untuk membuka mesin slot Team Quest.</p>
         </div>
 
-        <!-- Mesin Slot Minimalis -->
-        <div class="surface-card slot-stage">
-          <div class="reels-grid reels-3" id="reels-container">
-            <div class="reel-box" id="reel-1">
-              <div class="reel-label">KANTIN</div>
-              <div class="reel-window">
-                <div class="reel-value" id="reel-val-1">???</div>
-              </div>
-            </div>
-
-            <div class="reel-box" id="reel-2">
-              <div class="reel-label">WARUNG</div>
-              <div class="reel-window">
-                <div class="reel-value" id="reel-val-2">???</div>
-              </div>
-            </div>
-
-            <div class="reel-box" id="reel-3">
-              <div class="reel-label" id="reel-label-3">MAKANAN BERAT</div>
-              <div class="reel-window">
-                <div class="reel-value" id="reel-val-3">???</div>
-              </div>
-            </div>
-
-            <div class="reel-box hidden" id="reel-4">
-              <div class="reel-label">MINUMAN</div>
-              <div class="reel-window">
-                <div class="reel-value" id="reel-val-4">???</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="slot-actions">
-            <button class="btn btn-primary btn-spin" id="btn-spin">
-              🎲 Spin Sekarang
+        <!-- Area Mesin Slot & Quest Aktif -->
+        <div id="arena-game-area">
+          <!-- Pemilih Mode (Segmented Control) -->
+          <div class="mode-bar" role="group" aria-label="Mode Spin">
+            <button class="mode-btn active" data-mode="makan_siang">
+              <span>🍛 Makan Siang</span>
+              <small>+10 Poin</small>
             </button>
-            <button class="btn btn-secondary hidden" id="btn-reroll">
-              🔄 Reroll (<span id="reroll-cost-label">Gratis 1x</span>)
+            <button class="mode-btn" data-mode="paket_komplit">
+              <span>🍱 Paket Komplit</span>
+              <small>+20 Poin • Makan + Minum</small>
+            </button>
+            <button class="mode-btn" data-mode="jajan">
+              <span>🧋 Jajan / Ngemil</span>
+              <small>+5 Poin</small>
             </button>
           </div>
 
-          <p class="hint-text" id="reroll-hint">
-            Jatah reroll gratis hari ini: <strong id="free-reroll-count">1</strong>x · Setelahnya <span class="mono">10 Poin</span>
-          </p>
-        </div>
+          <!-- Mesin Slot Minimalis -->
+          <div class="surface-card slot-stage">
+            <div class="reels-grid reels-3" id="reels-container">
+              <div class="reel-box" id="reel-1">
+                <div class="reel-label">KANTIN</div>
+                <div class="reel-window">
+                  <div class="reel-value" id="reel-val-1">???</div>
+                </div>
+              </div>
 
-        <!-- Kartu Quest Aktif -->
-        <div class="surface-card quest-panel hidden" id="active-quest-card">
-          <div class="quest-top">
-            <div class="quest-badges">
-              <span class="pill pill-dark">🎯 Quest Aktif</span>
-              <span class="pill pill-muted hidden" id="quest-repeat-badge">Quest Ulangan (50% Poin)</span>
-              <span class="pill pill-accent hidden" id="quest-newfac-badge">✨ Kantin Baru (+50 Poin)</span>
+              <div class="reel-box" id="reel-2">
+                <div class="reel-label">WARUNG</div>
+                <div class="reel-window">
+                  <div class="reel-value" id="reel-val-2">???</div>
+                </div>
+              </div>
+
+              <div class="reel-box" id="reel-3">
+                <div class="reel-label" id="reel-label-3">MAKANAN BERAT</div>
+                <div class="reel-window">
+                  <div class="reel-value" id="reel-val-3">???</div>
+                </div>
+              </div>
+
+              <div class="reel-box hidden" id="reel-4">
+                <div class="reel-label">MINUMAN</div>
+                <div class="reel-window">
+                  <div class="reel-value" id="reel-val-4">???</div>
+                </div>
+              </div>
             </div>
+
+            <div class="slot-actions">
+              <button class="btn btn-primary btn-spin" id="btn-spin">
+                🎲 Spin Sekarang
+              </button>
+              <button class="btn btn-secondary hidden" id="btn-reroll">
+                🔄 Reroll (<span id="reroll-cost-label">Gratis 1x</span>)
+              </button>
+            </div>
+
+            <p class="hint-text" id="reroll-hint">
+              Jatah reroll gratis hari ini: <strong id="free-reroll-count">1</strong>x · Setelahnya <span class="mono">10 Poin</span>
+            </p>
           </div>
 
-          <div class="quest-main">
-            <div class="quest-icon-badge" id="quest-icon-badge">🍽️</div>
-            <div class="quest-title-group">
-              <h3 class="quest-menu-title" id="quest-menu-name">Nama Menu</h3>
-              <p class="quest-warung-name" id="quest-warung-name">Nama Warung • Kantin - Fakultas</p>
+          <!-- Kartu Quest Aktif -->
+          <div class="surface-card quest-panel hidden" id="active-quest-card">
+            <div class="quest-top">
+              <div class="quest-badges">
+                <span class="pill pill-dark" id="quest-type-badge">🎯 Quest Aktif</span>
+                <span class="pill pill-muted hidden" id="quest-repeat-badge">Quest Ulangan (50% Poin)</span>
+                <span class="pill pill-accent hidden" id="quest-newfac-badge">✨ Kantin Baru (+50 Poin)</span>
+              </div>
             </div>
-          </div>
 
-          <div class="quest-meta-grid">
-            <div class="meta-tile">
-              <span class="meta-label">Estimasi Harga</span>
-              <strong class="mono" id="quest-harga">Rp 0</strong>
+            <div class="quest-main">
+              <div class="quest-icon-badge" id="quest-icon-badge">🍽️</div>
+              <div class="quest-title-group">
+                <h3 class="quest-menu-title" id="quest-menu-name">Nama Menu</h3>
+                <p class="quest-warung-name" id="quest-warung-name">Nama Warung • Kantin - Fakultas</p>
+              </div>
             </div>
-            <div class="meta-tile">
-              <span class="meta-label">Potensi Poin</span>
-              <strong class="mono text-accent" id="quest-points-est">Hingga +100 Poin</strong>
+
+            <div class="quest-meta-grid">
+              <div class="meta-tile">
+                <span class="meta-label">Estimasi Harga</span>
+                <strong class="mono" id="quest-harga">Rp 0</strong>
+              </div>
+              <div class="meta-tile">
+                <span class="meta-label">Potensi Poin</span>
+                <strong class="mono text-accent" id="quest-points-est">Hingga +100 Poin</strong>
+              </div>
             </div>
-          </div>
 
-          <div class="drink-strip hidden" id="quest-drink-row">
-            <span>🥤 Minuman Pasangan:</span>
-            <strong id="quest-drink-info">-</strong>
-          </div>
+            <div class="drink-strip hidden" id="quest-drink-row">
+              <span>🥤 Minuman Pasangan:</span>
+              <strong id="quest-drink-info">-</strong>
+            </div>
 
-          <div class="quest-actions">
-            <button class="btn btn-primary" id="btn-open-complete">
-              📸 Selesaikan & Upload Bukti
-            </button>
-            <button class="btn btn-ghost-danger" id="btn-report-closed">
-              🚫 Warung Tutup / Habis
-            </button>
+            <div class="quest-actions">
+              <button class="btn btn-primary" id="btn-open-complete">
+                📸 Selesaikan & Upload Bukti
+              </button>
+              <button class="btn btn-ghost-danger" id="btn-report-closed">
+                🚫 Warung Tutup / Habis
+              </button>
+            </div>
           </div>
         </div>
       </div>

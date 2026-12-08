@@ -381,30 +381,31 @@ def build_quest_from_roll(mode, fac, wrg, mnu, progress, exclude_drink_ids=None)
     faculty_label = format_faculty_label(faculty_kantin, fac["singkatan"], fac["nama"])
 
     quest = {
-        "mode": mode,
-        "faculty_id": fac["id"],
-        "faculty_nama": fac["nama"],
-        "faculty_singkatan": fac["singkatan"],
-        "faculty_kantin": faculty_kantin,
-        "faculty_label": faculty_label,
-        "warung_id": wrg["id"],
-        "warung_nama": wrg["nama"],
-        "menu_id": mnu["id"],
-        "menu_nama": mnu["nama"],
-        "menu_kategori": mnu["kategori"],
-        "menu_harga": mnu["harga"],
-        "menu_ikon": mnu["ikon"],
-        "drink_id": drink_id,
-        "drink_nama": drink_nama,
-        "drink_harga": drink_harga,
-        "drink_ikon": drink_ikon,
-        "drink_warung_id": drink_warung_id,
-        "drink_warung_nama": drink_warung_nama,
-        "drink_is_fallback": drink_is_fallback,
-        "is_repeat_menu": is_repeat_menu,
-        "is_new_faculty": is_new_faculty,
-        "base_points": base_points,
-    }
+            "mode": mode,
+            "is_party_quest": is_party_quest,
+            "faculty_id": fac["id"],
+            "faculty_nama": fac["nama"],
+            "faculty_singkatan": fac["singkatan"],
+            "faculty_kantin": faculty_kantin,
+            "faculty_label": faculty_label,
+            "warung_id": wrg["id"],
+            "warung_nama": wrg["nama"],
+            "menu_id": mnu["id"],
+            "menu_nama": mnu["nama"],
+            "menu_kategori": mnu["kategori"],
+            "menu_harga": mnu["harga"],
+            "menu_ikon": mnu["ikon"],
+            "drink_id": drink_id,
+            "drink_nama": drink_nama,
+            "drink_harga": drink_harga,
+            "drink_ikon": drink_ikon,
+            "drink_warung_id": drink_warung_id,
+            "drink_warung_nama": drink_warung_nama,
+            "drink_is_fallback": drink_is_fallback,
+            "is_repeat_menu": is_repeat_menu,
+            "is_new_faculty": is_new_faculty,
+            "base_points": base_points,
+        }
     progress["active_quest"] = quest
     return quest
 
@@ -473,6 +474,10 @@ def build_party_payload(user):
 
     for m in party.members:
         q = json.loads(m.assigned_quest_json) if m.assigned_quest_json else None
+        m_progress = load_user_progress(m.user)
+        m_active = m_progress.get("active_quest")
+        quest_completed = bool(q and (not m_active or not m_active.get("is_party_quest")))
+
         if m.user_id == user.id:
             my_quest = q
         members_data.append({
@@ -484,6 +489,7 @@ def build_party_payload(user):
             "assigned_ikon": q["menu_ikon"] if q else None,
             "assigned_harga": q["menu_harga"] if q else None,
             "assigned_drink": q.get("drink_nama") if q else None,
+            "quest_completed": quest_completed,
         })
 
     return {
@@ -654,6 +660,12 @@ def api_spin():
     is_reroll = bool(payload.get("is_reroll", False))
 
     user = get_or_create_current_user()
+    if PartyMember.query.filter_by(user_id=user.id).first():
+        return jsonify({
+            "ok": False,
+            "error": "Kamu sedang di dalam Party! Buka tab Team Quest atau keluar dari Party dulu untuk main Solo.",
+        }), 400
+
     progress = sync_daily_reset(load_user_progress(user), payload.get("client_date"))
 
     if is_reroll:
@@ -686,6 +698,12 @@ def api_spin():
 def api_report_closed():
     payload = request.get_json(silent=True) or {}
     user = get_or_create_current_user()
+    if PartyMember.query.filter_by(user_id=user.id).first():
+        return jsonify({
+            "ok": False,
+            "error": "Kamu sedang di dalam Party! Hanya Host yang bisa melaporkan warung tutup di tab Team Quest.",
+        }), 400
+
     progress = sync_daily_reset(load_user_progress(user), payload.get("client_date"))
     active = progress.get("active_quest")
 
@@ -849,6 +867,11 @@ def remove_user_from_current_party(user):
     db.session.delete(membership)
     db.session.flush()
 
+    progress = load_user_progress(user)
+    if progress.get("active_quest") and progress["active_quest"].get("is_party_quest"):
+        progress["active_quest"] = None
+        user.progress_json = json.dumps(progress, ensure_ascii=False)
+
     remaining = PartyMember.query.filter_by(party_id=party.id).order_by(PartyMember.joined_at.asc()).all()
     if not remaining:
         db.session.delete(party)
@@ -950,6 +973,18 @@ def api_party_spin():
 
     host_progress = sync_daily_reset(load_user_progress(user), client_date)
 
+    quest = build_quest_from_roll(
+        mode, fac, wrg, mnu, m_progress,
+        exclude_drink_ids=used_drink_ids,
+        is_party_quest=True,
+    )
+
+    if not is_reroll and host_progress.get("active_quest") and host_progress["active_quest"].get("is_party_quest"):
+        return jsonify({
+            "ok": False,
+            "error": "Selesaikan quest party aktif dulu atau gunakan tombol Reroll!",
+        }), 400
+
     if is_reroll:
         if host_progress["free_rerolls_used_today"] < GAME_CONFIG["jatah_reroll_harian"]:
             host_progress["free_rerolls_used_today"] += 1
@@ -1022,6 +1057,12 @@ def api_party_report_closed():
         return jsonify({"ok": False, "error": "Hanya Host yang bisa melaporkan warung tutup untuk party."}), 403
     if not party.current_warung_id or not party.current_faculty_id:
         return jsonify({"ok": False, "error": "Belum ada hasil spin party yang aktif."}), 400
+
+    quest = build_quest_from_roll(
+        party.mode, fac, wrg, mnu, m_progress,
+        exclude_drink_ids=used_drink_ids,
+        is_party_quest=True,
+    )
 
     party_closed = set(json.loads(party.closed_warungs_json or "[]"))
     party_closed.add(party.current_warung_id)
