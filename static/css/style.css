@@ -1675,3 +1675,25 @@ textarea {
   }
 }
 
+/* Kunci tampilan & kursor saat tombol tab atau mode disabled */
+#arena-mode-tabs .filter-btn:disabled,
+#arena-mode-tabs .filter-btn:disabled *,
+.mode-bar .mode-btn:disabled,
+.mode-bar .mode-btn:disabled * {
+  opacity: 0.45;
+  cursor: not-allowed !important;
+}
+
+/* Matikan animasi & perubahan gaya saat di-hover */
+#arena-mode-tabs .filter-btn:disabled:hover,
+.mode-bar .mode-btn:disabled:hover {
+  transform: none !important;
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+/* Mode & tab yang sedang dipilih tetap terlihat jelas */
+#arena-mode-tabs .filter-btn.active:disabled,
+.mode-bar .mode-btn.active:disabled {
+  opacity: 0.95;
+}
