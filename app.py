@@ -9,12 +9,10 @@ import os
 import random
 import string
 from datetime import datetime, timezone
-
 from dotenv import load_dotenv
 from flask import Flask, jsonify, render_template, request, session
 from flask_sqlalchemy import SQLAlchemy
 from werkzeug.security import check_password_hash, generate_password_hash
-
 from data import FACULTIES, GAME_CONFIG, LEVELS
 
 load_dotenv()
@@ -333,7 +331,7 @@ def pick_drink_for_combo(faculty, warung, closed_warungs, exclude_drink_ids=None
     return None, None, None, False
 
 
-def build_quest_from_roll(mode, fac, wrg, mnu, progress, exclude_drink_ids=None):
+def build_quest_from_roll(mode, fac, wrg, mnu, progress, exclude_drink_ids=None, is_party_quest=False):
     """Membentuk objek Quest Aktif & menandai item sebagai 'discovered' di Pokédex."""
     closed_warungs = set(progress.get("closed_warungs_today", []))
 
@@ -668,6 +666,9 @@ def api_spin():
 
     progress = sync_daily_reset(load_user_progress(user), payload.get("client_date"))
 
+    if is_reroll and progress.get("active_quest"):
+            mode = progress["active_quest"]["mode"]
+
     if is_reroll:
         if progress["free_rerolls_used_today"] < GAME_CONFIG["jatah_reroll_harian"]:
             progress["free_rerolls_used_today"] += 1
@@ -883,6 +884,15 @@ def remove_user_from_current_party(user):
 @app.route("/api/party/create", methods=["POST"])
 def api_party_create():
     user = get_or_create_current_user()
+    progress = load_user_progress(user)
+    active_q = progress.get("active_quest")
+    if active_q and not active_q.get("is_party_quest"):
+        return jsonify({
+            "ok": False,
+            "error": "Kamu masih punya Quest Solo aktif! Selesaikan dulu sebelum bermain Team Quest.",
+        }), 400
+    
+    user = get_or_create_current_user()
     remove_user_from_current_party(user)
 
     party = Party(
@@ -906,6 +916,15 @@ def api_party_create():
 
 @app.route("/api/party/join", methods=["POST"])
 def api_party_join():
+    user = get_or_create_current_user()
+    progress = load_user_progress(user)
+    active_q = progress.get("active_quest")
+    if active_q and not active_q.get("is_party_quest"):
+        return jsonify({
+            "ok": False,
+            "error": "Kamu masih punya Quest Solo aktif! Selesaikan dulu sebelum bermain Team Quest.",
+        }), 400
+
     payload = request.get_json(silent=True) or {}
     code = (payload.get("code") or "").strip().upper()
 
@@ -973,17 +992,14 @@ def api_party_spin():
 
     host_progress = sync_daily_reset(load_user_progress(user), client_date)
 
-    quest = build_quest_from_roll(
-        mode, fac, wrg, mnu, m_progress,
-        exclude_drink_ids=used_drink_ids,
-        is_party_quest=True,
-    )
-
     if not is_reroll and host_progress.get("active_quest") and host_progress["active_quest"].get("is_party_quest"):
         return jsonify({
             "ok": False,
             "error": "Selesaikan quest party aktif dulu atau gunakan tombol Reroll!",
         }), 400
+    
+    if is_reroll and host_progress.get("active_quest"):
+            mode = host_progress["active_quest"]["mode"]
 
     if is_reroll:
         if host_progress["free_rerolls_used_today"] < GAME_CONFIG["jatah_reroll_harian"]:
@@ -1014,7 +1030,15 @@ def api_party_spin():
         m_user = member.user
         m_progress = host_progress if m_user.id == user.id else sync_daily_reset(load_user_progress(m_user), client_date)
 
-        quest = build_quest_from_roll(mode, fac, wrg, mnu, m_progress, exclude_drink_ids=used_drink_ids)
+        quest = build_quest_from_roll(
+            mode,
+            fac,
+            wrg,
+            mnu,
+            m_progress,
+            exclude_drink_ids=used_drink_ids,
+            is_party_quest=True,
+        )
         if quest.get("drink_id"):
             used_drink_ids.add(quest["drink_id"])
 
@@ -1058,12 +1082,6 @@ def api_party_report_closed():
     if not party.current_warung_id or not party.current_faculty_id:
         return jsonify({"ok": False, "error": "Belum ada hasil spin party yang aktif."}), 400
 
-    quest = build_quest_from_roll(
-        party.mode, fac, wrg, mnu, m_progress,
-        exclude_drink_ids=used_drink_ids,
-        is_party_quest=True,
-    )
-
     party_closed = set(json.loads(party.closed_warungs_json or "[]"))
     party_closed.add(party.current_warung_id)
     party.closed_warungs_json = json.dumps(list(party_closed))
@@ -1104,7 +1122,15 @@ def api_party_report_closed():
         if party.current_warung_id not in m_progress["closed_warungs_today"]:
             m_progress["closed_warungs_today"].append(party.current_warung_id)
 
-        quest = build_quest_from_roll(party.mode, fac, wrg, mnu, m_progress, exclude_drink_ids=used_drink_ids)
+        quest = build_quest_from_roll(
+            party.mode,
+            fac,
+            wrg,
+            mnu,
+            m_progress,
+            exclude_drink_ids=used_drink_ids,
+            is_party_quest=True,
+        )
         if quest.get("drink_id"):
             used_drink_ids.add(quest["drink_id"])
 
@@ -1126,6 +1152,9 @@ def api_party_report_closed():
         "state": build_state_payload(user, host_progress),
     })
 
+with app.app_context():
+    db.create_all()
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port, debug=False)

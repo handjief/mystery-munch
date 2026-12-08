@@ -624,6 +624,40 @@ function renderSidebar() {
   document.getElementById("nav-stamp-count").textContent = `${Object.keys(appState.passport || {}).length}`;
 }
 
+function getActiveQuestLocks() {
+  const q = appState?.active_quest || null;
+  const hasSoloQuest = Boolean(q && !q.is_party_quest);
+  const hasPartyQuest = Boolean(q && q.is_party_quest);
+  return { hasSoloQuest, hasPartyQuest, activeMode: q ? q.mode : null };
+}
+
+function updateArenaLocks() {
+  const { hasSoloQuest, hasPartyQuest, activeMode } = getActiveQuestLocks();
+
+  const soloTabBtn = document.querySelector('#arena-mode-tabs [data-arena-tab="solo"]');
+  const teamTabBtn = document.querySelector('#arena-mode-tabs [data-arena-tab="team"]');
+
+  // Kunci tab Team jika ada Solo Quest aktif; kunci tab Solo jika ada Party Quest aktif
+  if (teamTabBtn) {
+    teamTabBtn.disabled = hasSoloQuest;
+    teamTabBtn.title = hasSoloQuest ? "Selesaikan Quest Solo aktif terlebih dahulu" : "";
+  }
+  if (soloTabBtn) {
+    soloTabBtn.disabled = hasPartyQuest;
+    soloTabBtn.title = hasPartyQuest ? "Selesaikan Team Quest aktif atau keluar Party dulu" : "";
+  }
+
+  // Kunci tombol mode (Makan Siang / Paket Komplit / Jajan) jika ada quest aktif
+  const lockModes = hasSoloQuest || hasPartyQuest;
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    const isCurrentQuestMode = btn.dataset.mode === activeMode;
+    btn.disabled = lockModes;
+    if (lockModes) {
+      btn.classList.toggle("active", isCurrentQuestMode);
+    }
+  });
+}
+
 function renderArenaLayout() {
   const partyPanel = document.getElementById("party-panel");
   const soloLockNotice = document.getElementById("solo-party-lock-notice");
@@ -656,6 +690,7 @@ function renderArenaLayout() {
       gameArea.classList.add("hidden");
     }
   }
+  updateArenaLocks();
 }
 
 function renderPartyPanel() {
@@ -831,7 +866,9 @@ function renderActiveQuest() {
 
   const maxPts = quest.base_points + photoBonus + reviewBonus + (quest.is_new_faculty ? newFacBonus : 0);
   const finalMax = quest.is_repeat_menu ? Math.ceil(maxPts * 0.5) : maxPts;
-  document.getElementById("quest-points-est").textContent = `Hingga +${finalMax} Poin`;
+  document.getElementById("quest-points-est").textContent = `+${finalMax}`;
+
+  updateArenaLocks();
 }
 
 function renderPolaroidFeed() {
@@ -1132,6 +1169,17 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 2 Sub-Tab Arena Spin (Solo Quest / Team Quest)
   document.querySelectorAll("#arena-mode-tabs .filter-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const targetTab = btn.dataset.arenaTab;
+          const { hasSoloQuest, hasPartyQuest } = getActiveQuestLocks();
+
+          if (targetTab === "team" && hasSoloQuest) {
+            showToast("Selesaikan Quest Solo aktif dulu sebelum pindah ke Team Quest!", "error");
+            return;
+          }
+          if (targetTab === "solo" && hasPartyQuest) {
+            showToast("Selesaikan Team Quest aktif dulu sebelum pindah ke Solo Quest!", "error");
+            return;
+          }
       if (isSpinning) return;
       setArenaTab(btn.dataset.arenaTab);
     });
@@ -1201,6 +1249,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Pemilih Mode Spin
   document.querySelectorAll(".mode-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const { hasSoloQuest, hasPartyQuest } = getActiveQuestLocks();
+          if (hasSoloQuest || hasPartyQuest) {
+            showToast("Mode terkunci selama masih ada quest aktif!", "error");
+            return;
+          }      
       if (isSpinning) return;
       if (arenaTab === "team" && !isPartyHost()) return;
       updateModeUI(btn.dataset.mode);
