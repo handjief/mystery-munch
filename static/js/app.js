@@ -609,15 +609,17 @@ function renderSidebar() {
   const freeLeft = appState.free_rerolls_left;
   const rerollCost = appState.config?.biaya_reroll ?? 10;
   document.getElementById("free-reroll-count").textContent = freeLeft;
-  document.getElementById("sidebar-reroll-count").textContent = `${freeLeft}x`;
-  document.getElementById("sidebar-closed-count").textContent = (appState.closed_warungs_today || []).length;
   document.getElementById("reroll-cost-label").textContent =
     freeLeft > 0 ? `Gratis ${freeLeft}x` : `-${rerollCost} Poin`;
 
   document.getElementById("nav-quest-dot").classList.toggle("hidden", !appState.active_quest);
   document.getElementById("nav-review-count").textContent = getAllReviews().length;
 
-  const { unlocked } = countUnlockedWarungs();
+  const { unlocked, total } = countUnlockedWarungs();
+  const visitedEl = document.getElementById("sidebar-visited-warung");
+  if (visitedEl) {
+    visitedEl.textContent = `${unlocked} / ${total}`;
+  }
   document.getElementById("nav-dex-count").textContent = `${unlocked}`;
   document.getElementById("nav-stamp-count").textContent = `${Object.keys(appState.passport || {}).length}`;
 }
