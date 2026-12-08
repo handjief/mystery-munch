@@ -36,13 +36,13 @@
         </button>
         <button class="tab-btn" data-tab="tab-jurnal">
           <span class="tab-icon">📖</span>
-          <span class="tab-label">Jurnal Makan</span>
-          <span class="nav-pill mono" id="nav-dex-count">0/0</span>
+          <span class="tab-label">Pokédex Warung</span>
+          <span class="nav-pill mono" id="nav-dex-count">0</span>
         </button>
         <button class="tab-btn" data-tab="tab-paspor">
           <span class="tab-icon">🛂</span>
           <span class="tab-label">Paspor Fakultas</span>
-          <span class="nav-pill mono" id="nav-stamp-count">0/5</span>
+          <span class="nav-pill mono" id="nav-stamp-count">0</span>
         </button>
       </nav>
     </div>
@@ -84,7 +84,7 @@
 
   <!-- ==================== AREA KONTEN UTAMA ==================== -->
   <main class="main-workspace">
-    <!-- ==================== TAB 1: ARENA SPIN (CLEAN & FOCUSED) ==================== -->
+    <!-- ==================== TAB 1: ARENA SPIN ==================== -->
     <section id="tab-arena" class="tab-panel active">
       <div class="arena-wrapper">
         <header class="page-header">
@@ -102,7 +102,7 @@
           </button>
           <button class="mode-btn" data-mode="paket_komplit">
             <span>🍱 Paket Komplit</span>
-            <small>Makan + Minum</small>
+            <small>+20 Poin • Makan + Minum</small>
           </button>
           <button class="mode-btn" data-mode="jajan">
             <span>🧋 Jajan / Ngemil</span>
@@ -116,28 +116,28 @@
             <div class="reel-box" id="reel-1">
               <div class="reel-label">FAKULTAS</div>
               <div class="reel-window">
-                <div class="reel-value" id="reel-val-1">Siap Spin</div>
+                <div class="reel-value" id="reel-val-1">???</div>
               </div>
             </div>
 
             <div class="reel-box" id="reel-2">
               <div class="reel-label">WARUNG</div>
               <div class="reel-window">
-                <div class="reel-value" id="reel-val-2">Menunggu</div>
+                <div class="reel-value" id="reel-val-2">???</div>
               </div>
             </div>
 
             <div class="reel-box" id="reel-3">
               <div class="reel-label" id="reel-label-3">MAKANAN BERAT</div>
               <div class="reel-window">
-                <div class="reel-value" id="reel-val-3">Misteri</div>
+                <div class="reel-value" id="reel-val-3">???</div>
               </div>
             </div>
 
             <div class="reel-box hidden" id="reel-4">
               <div class="reel-label">MINUMAN</div>
               <div class="reel-window">
-                <div class="reel-value" id="reel-val-4">Pasangan</div>
+                <div class="reel-value" id="reel-val-4">???</div>
               </div>
             </div>
           </div>
@@ -152,7 +152,7 @@
           </div>
 
           <p class="hint-text" id="reroll-hint">
-            Jatah reroll gratis hari ini: <strong id="free-reroll-count">1</strong>x · Setelahnya <span class="mono">20 Poin</span>
+            Jatah reroll gratis hari ini: <strong id="free-reroll-count">1</strong>x · Setelahnya <span class="mono">10 Poin</span>
           </p>
         </div>
 
@@ -170,7 +170,7 @@
             <div class="quest-icon-badge" id="quest-icon-badge">🍽️</div>
             <div class="quest-title-group">
               <h3 class="quest-menu-title" id="quest-menu-name">Nama Menu</h3>
-              <p class="quest-warung-name" id="quest-warung-name">Nama Warung • Fakultas</p>
+              <p class="quest-warung-name" id="quest-warung-name">Nama Warung • Kantin - Fakultas</p>
             </div>
           </div>
 
@@ -181,7 +181,7 @@
             </div>
             <div class="meta-tile">
               <span class="meta-label">Potensi Poin</span>
-              <strong class="mono text-accent" id="quest-points-est">+10 s/d +120</strong>
+              <strong class="mono text-accent" id="quest-points-est">Hingga +100 Poin</strong>
             </div>
           </div>
 
@@ -219,30 +219,30 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 3: JURNAL MAKAN (POKEDEX) ==================== -->
+    <!-- ==================== TAB 3: POKÉDEX WARUNG ==================== -->
     <section id="tab-jurnal" class="tab-panel">
       <header class="page-header">
         <div>
-          <h2>Jurnal Makan</h2>
-          <p>Kumpulkan seluruh menu dari 5 fakultas. Item yang belum pernah di-spin akan tampil sebagai siluet misteri.</p>
+          <h2>Pokédex Warung</h2>
+          <p>Daftar warung kantin yang pernah kamu kunjungi. Klik kartu warung untuk melihat seluruh menu yang tersedia di sana.</p>
         </div>
         <div class="filter-pills" id="dex-filters">
           <button class="filter-btn active" data-filter="all">Semua</button>
-          <button class="filter-btn" data-filter="mastered">Terbuka</button>
-          <button class="filter-btn" data-filter="discovered">Ditemukan</button>
+          <button class="filter-btn" data-filter="unlocked">Terbuka</button>
           <button class="filter-btn" data-filter="locked">Misteri</button>
         </div>
       </header>
 
       <div id="pokedex-container"></div>
+      <p class="passport-coming-note">✨ Warung dari fakultas lainnya akan terus ditambahkan — <strong>More coming soon!</strong></p>
     </section>
 
     <!-- ==================== TAB 4: PASPOR FAKULTAS ==================== -->
     <section id="tab-paspor" class="tab-panel">
       <header class="page-header">
         <div>
-          <h2>Paspor Kuliner 5 Fakultas</h2>
-          <p>Selesaikan minimal 1 misi di setiap fakultas untuk menyalakan stempel digital dan mengukir tanggal kunjungan pertamamu.</p>
+          <h2>Paspor Kuliner Kampus</h2>
+          <p>Selesaikan minimal 1 misi di fakultas yang sudah terdata untuk menyalakan stempel digital dan mengukir tanggal kunjungan pertamamu.</p>
         </div>
       </header>
 
@@ -250,15 +250,15 @@
         <div class="surface-card mini-stat">
           <span class="mini-stat-icon">🛂</span>
           <div>
-            <span class="mini-stat-num mono" id="stat-stamps">0 / 5</span>
+            <span class="mini-stat-num mono" id="stat-stamps">0</span>
             <span class="mini-stat-label">Stempel Fakultas</span>
           </div>
         </div>
         <div class="surface-card mini-stat">
-          <span class="mini-stat-icon">⭐</span>
+          <span class="mini-stat-icon">🏪</span>
           <div>
             <span class="mini-stat-num mono" id="stat-mastered">0</span>
-            <span class="mini-stat-label">Menu Terbuka Penuh</span>
+            <span class="mini-stat-label">Warung Terbuka</span>
           </div>
         </div>
         <div class="surface-card mini-stat">
@@ -273,6 +273,7 @@
       <div class="surface-card passport-booklet">
         <div class="booklet-header mono">CAMPUS CULINARY PASSPORT • OFFICIAL STAMPS</div>
         <div class="passport-grid" id="passport-stamps-grid"></div>
+        <p class="passport-coming-note">✨ Fakultas lainnya akan segera menyusul — <strong>More coming soon!</strong></p>
       </div>
     </section>
   </main>
@@ -291,7 +292,7 @@
       <form id="complete-form">
         <div class="form-group">
           <label for="input-photo">
-            📸 Foto Makanan / Warung <span class="point-chip">+40 Poin</span>
+            📸 Foto Makanan / Warung <span class="point-chip">+20 Poin</span>
           </label>
           <input type="file" id="input-photo" accept="image/*" />
           <small class="form-help">Opsional. Foto otomatis dikompresi agar ringan.</small>
@@ -323,6 +324,20 @@
           ✅ Klaim Poin & Selesaikan Misi
         </button>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL DETAIL WARUNG (POKÉDEX) ==================== -->
+  <div class="modal-backdrop hidden" id="warung-modal" role="dialog" aria-modal="true">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="warung-modal-title">Nama Warung</h3>
+          <p class="modal-quest-summary" id="warung-modal-sub">Kantin - Fakultas • 0/0 Menu Dicoba</p>
+        </div>
+        <button class="modal-close" id="btn-close-warung-modal" aria-label="Tutup">✕</button>
+      </div>
+      <div class="warung-menu-list" id="warung-modal-menus"></div>
     </div>
   </div>
 

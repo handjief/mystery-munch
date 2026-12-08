@@ -34,6 +34,57 @@ function formatRupiah(num) {
   return "Rp " + Number(num || 0).toLocaleString("id-ID");
 }
 
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function formatFacultyLocation(kantin, facultyNama) {
+  if (kantin && facultyNama) return `${kantin} - ${facultyNama}`;
+  return facultyNama || kantin || "-";
+}
+
+function formatQuestLocation(quest) {
+  const kantin = quest.faculty_kantin || quest.kantin_nama;
+  return formatFacultyLocation(kantin, quest.faculty_nama);
+}
+
+function isWarungUnlocked(warung) {
+  const warungStatus = appState.warung_status || {};
+  if (warungStatus[warung.id]) return true;
+  const menuStatus = appState.menu_status || {};
+  return (warung.menu || []).some((m) => menuStatus[m.id]?.status === "mastered");
+}
+
+function getWarungProgress(warung) {
+  const menuStatus = appState.menu_status || {};
+  const menus = warung.menu || [];
+  let tried = 0;
+  let coverPhoto = null;
+  let bestRating = 0;
+
+  menus.forEach((m) => {
+    const entry = menuStatus[m.id];
+    if (entry && entry.status === "mastered") {
+      tried += 1;
+      if (!coverPhoto && entry.photo) coverPhoto = entry.photo;
+      if ((entry.rating || 0) > bestRating) bestRating = entry.rating || 0;
+    }
+  });
+
+  return {
+    total: menus.length,
+    tried,
+    coverPhoto,
+    bestRating,
+    unlocked: isWarungUnlocked(warung),
+  };
+}
+
 function updateStarButtons(val) {
   selectedRating = val;
   document.querySelectorAll(".star-btn").forEach((b) => {
@@ -73,6 +124,32 @@ function compressImageFile(file, maxWidth = 400, quality = 0.7) {
 // ------------------------------------------------------------------------------
 // 2. ANIMASI GULIR MESIN SLOT BERURUTAN (1.0s, 1.8s, 2.5s, 3.2s)
 // ------------------------------------------------------------------------------
+function buildDummyPools() {
+  const faculties = [];
+  const warungs = [];
+  const foods = [];
+  const drinks = [];
+
+  (appState.faculties || []).forEach((f) => {
+    faculties.push(`${f.ikon || "🏛️"} ${f.singkatan || f.nama}`);
+    (f.warung || []).forEach((w) => {
+      warungs.push(w.nama);
+      (w.menu || []).forEach((m) => {
+        const label = `${m.ikon || "🍽️"} ${m.nama}`;
+        if (m.kategori === "minuman") drinks.push(label);
+        else foods.push(label);
+      });
+    });
+  });
+
+  return {
+    1: faculties.length ? faculties : ["🏛️ Fakultas", "🍽️ Kantin Kampus"],
+    2: warungs.length ? warungs : ["Warung Kantin", "Kedai Kampus"],
+    3: foods.length ? foods : ["🍗 Ayam Geprek", "🍜 Mie Ayam", "🍛 Rice Bowl", "🍲 Soto"],
+    4: drinks.length ? drinks : ["🧋 Es Kopi", "🧊 Es Teh Manis", "🥤 Jus Buah"],
+  };
+}
+
 function animateSlotMachine(quest, lockFacultyBox = false) {
   return new Promise((resolve) => {
     isSpinning = true;
@@ -83,8 +160,12 @@ function animateSlotMachine(quest, lockFacultyBox = false) {
     const activeReels = isCombo ? [1, 2, 3, 4] : [1, 2, 3];
     const stopTimes = { 1: 1000, 2: 1800, 3: 2500, 4: 3200 };
 
+    const facultyText = quest.faculty_singkatan
+      ? `${quest.faculty_singkatan} — ${formatQuestLocation(quest)}`
+      : formatQuestLocation(quest);
+
     const finalTexts = {
-      1: `${quest.faculty_singkatan} — ${quest.faculty_nama}`,
+      1: facultyText,
       2: quest.warung_nama,
       3: `${quest.menu_ikon} ${quest.menu_nama}`,
       4: quest.drink_nama
@@ -92,11 +173,7 @@ function animateSlotMachine(quest, lockFacultyBox = false) {
         : "Tidak ada minuman",
     };
 
-    const dummyPool = [
-      "⚙️ Teknik", "📊 Ekonomi", "🧪 MIPA", "🎭 Budaya", "⚖️ Hukum",
-      "🍗 Ayam Geprek", "🍜 Mie Ayam", "🍛 Rice Bowl", "🍲 Soto", "🧋 Es Kopi",
-    ];
-
+    const pools = buildDummyPools();
     const intervals = {};
 
     activeReels.forEach((idx) => {
@@ -109,9 +186,10 @@ function animateSlotMachine(quest, lockFacultyBox = false) {
         return;
       }
 
+      const pool = pools[idx];
       box.classList.add("rolling");
       intervals[idx] = setInterval(() => {
-        valEl.textContent = dummyPool[Math.floor(Math.random() * dummyPool.length)];
+        valEl.textContent = pool[Math.floor(Math.random() * pool.length)];
       }, 80);
 
       setTimeout(() => {
@@ -194,7 +272,7 @@ async function triggerReportClosed() {
 }
 
 // ------------------------------------------------------------------------------
-// 4. RENDER UI (SIDEBAR, MISI AKTIF, POLAROID, POKEDEX, PASPOR)
+// 4. RENDER UI (SIDEBAR, MISI AKTIF, POLAROID, POKÉDEX WARUNG, PASPOR)
 // ------------------------------------------------------------------------------
 function updateModeUI(mode) {
   selectedMode = mode;
@@ -221,6 +299,18 @@ function updateModeUI(mode) {
   }
 }
 
+function countUnlockedWarungs() {
+  let unlocked = 0;
+  let total = 0;
+  (appState.faculties || []).forEach((f) => {
+    (f.warung || []).forEach((w) => {
+      total += 1;
+      if (isWarungUnlocked(w)) unlocked += 1;
+    });
+  });
+  return { unlocked, total };
+}
+
 function renderSidebar() {
   document.getElementById("total-points").textContent = appState.points;
   document.getElementById("level-icon").textContent = appState.level.ikon;
@@ -241,21 +331,28 @@ function renderSidebar() {
   }
 
   const freeLeft = appState.free_rerolls_left;
+  const rerollCost = appState.config?.biaya_reroll ?? 10;
   document.getElementById("free-reroll-count").textContent = freeLeft;
   document.getElementById("sidebar-reroll-count").textContent = `${freeLeft}x`;
   document.getElementById("sidebar-closed-count").textContent = (appState.closed_warungs_today || []).length;
   document.getElementById("reroll-cost-label").textContent =
-    freeLeft > 0 ? `Gratis ${freeLeft}x` : `-${appState.config.biaya_reroll} Poin`;
+    freeLeft > 0 ? `Gratis ${freeLeft}x` : `-${rerollCost} Poin`;
 
   document.getElementById("nav-quest-dot").classList.toggle("hidden", !appState.active_quest);
   document.getElementById("nav-review-count").textContent = (appState.reviews || []).length;
 
-  let totalMenus = 0;
-  appState.faculties.forEach((f) => f.warung.forEach((w) => (totalMenus += w.menu.length)));
-  const unlockedMenus = Object.keys(appState.menu_status || {}).length;
-  document.getElementById("nav-dex-count").textContent = `${unlockedMenus}/${totalMenus}`;
-  document.getElementById("nav-stamp-count").textContent =
-    `${Object.keys(appState.passport || {}).length}/${appState.faculties.length}`;
+  const { unlocked } = countUnlockedWarungs();
+  document.getElementById("nav-dex-count").textContent = `${unlocked}`;
+  document.getElementById("nav-stamp-count").textContent = `${Object.keys(appState.passport || {}).length}`;
+}
+
+function resetReelsToMystery() {
+  [1, 2, 3, 4].forEach((idx) => {
+    const box = document.getElementById(`reel-${idx}`);
+    const valEl = document.getElementById(`reel-val-${idx}`);
+    if (box) box.classList.remove("locked-pop", "rolling");
+    if (valEl) valEl.textContent = "???";
+  });
 }
 
 function renderActiveQuest() {
@@ -269,6 +366,7 @@ function renderActiveQuest() {
     rerollBtn.classList.add("hidden");
     spinBtn.disabled = isSpinning;
     spinBtn.textContent = "🎲 Spin Sekarang";
+    if (!isSpinning) resetReelsToMystery();
     return;
   }
 
@@ -278,20 +376,25 @@ function renderActiveQuest() {
   card.classList.remove("hidden");
   rerollBtn.classList.remove("hidden");
 
-  document.getElementById("reel-val-1").textContent = `${quest.faculty_singkatan} — ${quest.faculty_nama}`;
+  const locLabel = formatQuestLocation(quest);
+  const facultyReelText = quest.faculty_singkatan
+    ? `${quest.faculty_singkatan} — ${locLabel}`
+    : locLabel;
+
+  document.getElementById("reel-val-1").textContent = facultyReelText;
   document.getElementById("reel-val-2").textContent = quest.warung_nama;
   document.getElementById("reel-val-3").textContent = `${quest.menu_ikon} ${quest.menu_nama}`;
   if (quest.mode === "paket_komplit") {
     document.getElementById("reel-val-4").textContent = quest.drink_nama
-      ? `${quest.drink_ikon} ${quest.drink_nama}`
+      ? `${quest.drink_ikon} ${quest.drink_nama}${quest.drink_is_fallback ? ` (${quest.drink_warung_nama})` : ""}`
       : "-";
   }
 
   document.getElementById("quest-icon-badge").textContent = quest.menu_ikon || "🍽️";
   document.getElementById("quest-menu-name").textContent = quest.menu_nama;
-  document.getElementById("quest-warung-name").textContent = `${quest.warung_nama} • ${quest.faculty_nama}`;
+  document.getElementById("quest-warung-name").textContent = `${quest.warung_nama} • ${locLabel}`;
 
-  const totalHarga = quest.menu_harga + (quest.drink_harga || 0);
+  const totalHarga = (quest.menu_harga || 0) + (quest.drink_harga || 0);
   document.getElementById("quest-harga").textContent = formatRupiah(totalHarga);
 
   const drinkRow = document.getElementById("quest-drink-row");
@@ -308,7 +411,12 @@ function renderActiveQuest() {
   document.getElementById("quest-repeat-badge").classList.toggle("hidden", !quest.is_repeat_menu);
   document.getElementById("quest-newfac-badge").classList.toggle("hidden", !quest.is_new_faculty);
 
-  const maxPts = quest.base_points + 40 + 20 + (quest.is_new_faculty ? 50 : 0);
+  const cfg = appState.config || {};
+  const photoBonus = cfg.poin_foto ?? cfg.bonus_foto ?? 20;
+  const reviewBonus = cfg.poin_review ?? cfg.bonus_review ?? 20;
+  const newFacBonus = cfg.poin_fakultas_baru ?? cfg.bonus_fakultas_baru ?? 50;
+
+  const maxPts = quest.base_points + photoBonus + reviewBonus + (quest.is_new_faculty ? newFacBonus : 0);
   const finalMax = quest.is_repeat_menu ? Math.ceil(maxPts * 0.5) : maxPts;
   document.getElementById("quest-points-est").textContent = `Hingga +${finalMax} Poin`;
 }
@@ -325,17 +433,18 @@ function renderPolaroidFeed() {
 
   feed.innerHTML = reviews
     .map((r) => {
-      const stars = "★".repeat(r.rating) + "☆".repeat(5 - r.rating);
+      const ratingVal = Math.min(5, Math.max(1, Number(r.rating) || 5));
+      const stars = "★".repeat(ratingVal) + "☆".repeat(5 - ratingVal);
       const visual = r.photo
-        ? `<img class="polaroid-photo" src="${r.photo}" alt="${r.menu_nama}" />`
-        : `<div class="polaroid-photo">${r.menu_ikon || "🍽️"}</div>`;
+        ? `<img class="polaroid-photo" src="${r.photo}" alt="${escapeHtml(r.menu_nama)}" />`
+        : `<div class="polaroid-photo">${escapeHtml(r.menu_ikon || "🍽️")}</div>`;
       return `
         <article class="polaroid-card">
           ${visual}
-          <div class="polaroid-title">${r.menu_nama}</div>
-          <div class="polaroid-meta">${r.warung_nama} • ${r.faculty_singkatan} • ${r.date}</div>
+          <div class="polaroid-title">${escapeHtml(r.menu_nama)}</div>
+          <div class="polaroid-meta">${escapeHtml(r.warung_nama)} • ${escapeHtml(r.faculty_singkatan || r.faculty_nama)} • ${escapeHtml(r.date)}</div>
           <div class="polaroid-stars">${stars}</div>
-          ${r.review ? `<p class="polaroid-comment">"${r.review}"</p>` : ""}
+          ${r.review ? `<p class="polaroid-comment">"${escapeHtml(r.review)}"</p>` : ""}
         </article>
       `;
     })
@@ -344,72 +453,72 @@ function renderPolaroidFeed() {
 
 function renderPokedex() {
   const container = document.getElementById("pokedex-container");
-  const statusMap = appState.menu_status || {};
 
-  container.innerHTML = appState.faculties
+  container.innerHTML = (appState.faculties || [])
     .map((fac) => {
-      const allItems = [];
-      fac.warung.forEach((w) => {
-        w.menu.forEach((m) => allItems.push({ ...m, warung_nama: w.nama }));
+      const warungs = fac.warung || [];
+      const unlockedCount = warungs.filter((w) => isWarungUnlocked(w)).length;
+      const pct = warungs.length ? Math.round((unlockedCount / warungs.length) * 100) : 0;
+
+      const filteredWarungs = warungs.filter((w) => {
+        const unlocked = isWarungUnlocked(w);
+        if (dexFilter === "unlocked") return unlocked;
+        if (dexFilter === "locked") return !unlocked;
+        return true;
       });
 
-      const unlockedCount = allItems.filter((m) => statusMap[m.id]).length;
-      const pct = allItems.length ? Math.round((unlockedCount / allItems.length) * 100) : 0;
+      const cardsHtml = filteredWarungs.length
+        ? filteredWarungs
+            .map((w) => {
+              const prog = getWarungProgress(w);
 
-      const filteredItems = allItems.filter((item) => {
-        const entry = statusMap[item.id];
-        const st = !entry ? "locked" : entry.status;
-        return dexFilter === "all" || dexFilter === st;
-      });
-
-      const cardsHtml = filteredItems.length
-        ? filteredItems
-            .map((item) => {
-              const entry = statusMap[item.id];
-              if (!entry) {
+              if (!prog.unlocked) {
                 return `
-                  <div class="dex-item locked">
-                    <div class="dex-visual"><span class="dex-icon">${item.ikon}</span></div>
+                  <button
+                    type="button"
+                    class="dex-item locked warung-card-btn"
+                    data-faculty-id="${escapeHtml(fac.id)}"
+                    data-warung-id="${escapeHtml(w.id)}"
+                    data-unlocked="false"
+                  >
+                    <div class="dex-visual"><span class="dex-icon">🏪</span></div>
                     <div class="dex-name">???</div>
-                    <div class="dex-sub">Warung ???</div>
+                    <div class="dex-sub">${prog.total} Menu Tersembunyi</div>
                     <span class="dex-status-badge">🔒 Misteri</span>
-                  </div>
+                  </button>
                 `;
               }
 
-              if (entry.status === "discovered") {
-                return `
-                  <div class="dex-item discovered">
-                    <div class="dex-visual"><span class="dex-icon">${item.ikon}</span></div>
-                    <div class="dex-name">${item.nama}</div>
-                    <div class="dex-sub">${item.warung_nama}</div>
-                    <span class="dex-status-badge">👀 Belum Dikunjungi</span>
-                  </div>
-                `;
-              }
-
-              const visual = entry.photo
-                ? `<img src="${entry.photo}" alt="${item.nama}" />`
-                : `<span class="dex-icon">${item.ikon}</span>`;
-              const stars = "★".repeat(entry.rating || 5);
+              const fallbackIcon = w.ikon || w.menu?.[0]?.ikon || "🏪";
+              const visual = prog.coverPhoto
+                ? `<img src="${prog.coverPhoto}" alt="${escapeHtml(w.nama)}" />`
+                : `<span class="dex-icon">${escapeHtml(fallbackIcon)}</span>`;
 
               return `
-                <div class="dex-item mastered">
+                <button
+                  type="button"
+                  class="dex-item mastered warung-card-btn"
+                  data-faculty-id="${escapeHtml(fac.id)}"
+                  data-warung-id="${escapeHtml(w.id)}"
+                  data-unlocked="true"
+                >
                   <div class="dex-visual">${visual}</div>
-                  <div class="dex-name">${item.nama}</div>
-                  <div class="dex-sub">${item.warung_nama} • ${stars}</div>
-                  <span class="dex-status-badge">✅ Terbuka Penuh</span>
-                </div>
+                  <div class="dex-name">${escapeHtml(w.nama)}</div>
+                  <div class="dex-sub">${prog.tried}/${prog.total} Menu Dicoba</div>
+                  <span class="dex-status-badge">✅ Lihat Menu</span>
+                </button>
               `;
             })
             .join("")
-        : `<div class="empty-state">Tidak ada menu di kategori filter ini.</div>`;
+        : `<div class="empty-state">Tidak ada warung di kategori filter ini.</div>`;
+
+      const locHeading = formatFacultyLocation(fac.kantin, fac.nama);
 
       return `
         <div class="surface-card faculty-journal-card">
           <div class="journal-header">
-            <h3>${fac.ikon} ${fac.nama}</h3>
-            <strong class="mono">${unlockedCount} / ${allItems.length}</strong>
+            <h3>${escapeHtml(fac.ikon || "🏛️")} ${escapeHtml(locHeading)}</h3>
+            <strong class="mono">${unlockedCount} / ${warungs.length} Warung</strong>
           </div>
           <div class="progress-bar-bg">
             <div class="progress-bar-fill" style="width: ${pct}%"></div>
@@ -421,25 +530,75 @@ function renderPokedex() {
     .join("");
 }
 
+function openWarungModal(facultyId, warungId) {
+  const fac = (appState.faculties || []).find((f) => String(f.id) === String(facultyId));
+  const warung = fac?.warung?.find((w) => String(w.id) === String(warungId));
+  if (!fac || !warung) return;
+
+  const prog = getWarungProgress(warung);
+  const statusMap = appState.menu_status || {};
+  const locHeading = formatFacultyLocation(fac.kantin, fac.nama);
+
+  document.getElementById("warung-modal-title").textContent = warung.nama;
+  document.getElementById("warung-modal-sub").textContent =
+    `${locHeading} • ${prog.tried}/${prog.total} Menu Dicoba`;
+
+  const kategoriLabel = {
+    makanan_berat: "Makanan Berat",
+    jajanan: "Jajanan",
+    minuman: "Minuman",
+  };
+
+  const listEl = document.getElementById("warung-modal-menus");
+  listEl.innerHTML = (warung.menu || [])
+    .map((m) => {
+      const entry = statusMap[m.id];
+      const isTried = entry?.status === "mastered";
+      const stars = isTried && entry.rating ? ` • ${"★".repeat(entry.rating)}` : "";
+      const katText = kategoriLabel[m.kategori] || m.kategori || "Menu";
+
+      return `
+        <div class="warung-menu-row ${isTried ? "tried" : ""}">
+          <div class="warung-menu-left">
+            <span class="warung-menu-icon">${escapeHtml(m.ikon || "🍽️")}</span>
+            <div>
+              <div class="warung-menu-name">${escapeHtml(m.nama)}</div>
+              <div class="warung-menu-meta">${escapeHtml(katText)}${stars}</div>
+            </div>
+          </div>
+          <div class="warung-menu-right">
+            <span class="warung-menu-price mono">${formatRupiah(m.harga)}</span>
+            <span class="warung-menu-badge ${isTried ? "is-tried" : ""}">
+              ${isTried ? "✅ Dicoba" : "Belum"}
+            </span>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  document.getElementById("warung-modal").classList.remove("hidden");
+}
+
 function renderPassport() {
   const passport = appState.passport || {};
-  const statusMap = appState.menu_status || {};
-  const masteredCount = Object.values(statusMap).filter((s) => s.status === "mastered").length;
+  const { unlocked: unlockedWarungs } = countUnlockedWarungs();
 
-  document.getElementById("stat-stamps").textContent = `${Object.keys(passport).length} / ${appState.faculties.length}`;
-  document.getElementById("stat-mastered").textContent = masteredCount;
+  document.getElementById("stat-stamps").textContent = `${Object.keys(passport).length}`;
+  document.getElementById("stat-mastered").textContent = unlockedWarungs;
   document.getElementById("stat-missions").textContent = (appState.reviews || []).length;
 
   const grid = document.getElementById("passport-stamps-grid");
-  grid.innerHTML = appState.faculties
+  grid.innerHTML = (appState.faculties || [])
     .map((fac) => {
       const stamp = passport[fac.id];
+      const locHeading = formatFacultyLocation(fac.kantin, fac.nama);
       return `
         <div class="stamp-card ${stamp ? "unlocked" : ""}">
-          <div class="stamp-seal">${fac.ikon}</div>
-          <div class="stamp-title">${fac.nama}</div>
+          <div class="stamp-seal">${escapeHtml(fac.ikon || "🏛️")}</div>
+          <div class="stamp-title">${escapeHtml(locHeading)}</div>
           <div class="stamp-date mono">
-            ${stamp ? `✅ ${stamp.visited_date} • ${stamp.visits}x` : "🔒 BELUM DIKUNJUNGI"}
+            ${stamp ? `✅ ${escapeHtml(stamp.visited_date)} • ${stamp.visits}x` : "🔒 BELUM DIKUNJUNGI"}
           </div>
         </div>
       `;
@@ -474,15 +633,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Navigasi 4 Tab
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
+      const targetId = btn.dataset.tab;
+      const targetPanel = document.getElementById(targetId);
+      if (!targetPanel || btn.classList.contains("active")) return;
+
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
       document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
-      document.getElementById(btn.dataset.tab).classList.add("active");
+      targetPanel.classList.add("active");
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
   });
 
-  // Filter Pokédex
+  // Filter Pokédex Warung
   document.querySelectorAll(".filter-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       dexFilter = btn.dataset.filter;
@@ -490,6 +653,28 @@ document.addEventListener("DOMContentLoaded", async () => {
       btn.classList.add("active");
       renderPokedex();
     });
+  });
+
+  // Klik Kartu Warung di Pokédex (Event Delegation)
+  document.getElementById("pokedex-container").addEventListener("click", (e) => {
+    const cardBtn = e.target.closest(".warung-card-btn");
+    if (!cardBtn) return;
+
+    if (cardBtn.dataset.unlocked !== "true") {
+      showToast("Selesaikan minimal 1 misi di warung ini lewat Arena Spin untuk membuka daftar menunya!");
+      return;
+    }
+
+    openWarungModal(cardBtn.dataset.facultyId, cardBtn.dataset.warungId);
+  });
+
+  // Tutup Modal Detail Warung
+  const warungModal = document.getElementById("warung-modal");
+  document.getElementById("btn-close-warung-modal").addEventListener("click", () => {
+    warungModal.classList.add("hidden");
+  });
+  warungModal.addEventListener("click", (e) => {
+    if (e.target === warungModal) warungModal.classList.add("hidden");
   });
 
   // Pemilih Mode Spin
@@ -526,6 +711,14 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (e.target === modal) modal.classList.add("hidden");
   });
 
+  // Tutup modal dengan tombol Escape
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      modal.classList.add("hidden");
+      warungModal.classList.add("hidden");
+    }
+  });
+
   // Kompresi foto saat user memilih file
   document.getElementById("input-photo").addEventListener("change", async (e) => {
     const file = e.target.files[0];
@@ -534,9 +727,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       document.getElementById("photo-preview-box").classList.add("hidden");
       return;
     }
-    compressedPhotoBase64 = await compressImageFile(file, 400, 0.7);
-    document.getElementById("photo-preview-img").src = compressedPhotoBase64;
-    document.getElementById("photo-preview-box").classList.remove("hidden");
+    try {
+      compressedPhotoBase64 = await compressImageFile(file, 400, 0.7);
+      document.getElementById("photo-preview-img").src = compressedPhotoBase64;
+      document.getElementById("photo-preview-box").classList.remove("hidden");
+    } catch (_) {
+      showToast("Gagal memproses file gambar. Coba pilih foto lain.");
+    }
   });
 
   // Star rating picker
@@ -554,30 +751,40 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Submit penyelesaian misi ke Python
   document.getElementById("complete-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitBtn = document.getElementById("btn-submit-mission");
+    if (submitBtn.disabled) return;
+
+    submitBtn.disabled = true;
     const reviewText = document.getElementById("input-review").value;
 
-    const res = await fetch("/api/complete-quest", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        client_date: getLocalDateString(),
-        photo: compressedPhotoBase64,
-        rating: selectedRating,
-        review: reviewText,
-      }),
-    });
+    try {
+      const res = await fetch("/api/complete-quest", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          client_date: getLocalDateString(),
+          photo: compressedPhotoBase64,
+          rating: selectedRating,
+          review: reviewText,
+        }),
+      });
 
-    const data = await res.json();
-    if (!data.ok) {
-      showToast(data.error || "Gagal menyelesaikan misi.");
-      return;
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || "Gagal menyelesaikan misi.");
+        return;
+      }
+
+      modal.classList.add("hidden");
+      appState = data.state;
+      renderAll();
+
+      const repeatNote = data.summary.is_repeat ? " (Misi Ulangan 50%)" : "";
+      showToast(`🎉 Misi Selesai! Kamu mendapat +${data.summary.earned_points} Poin${repeatNote}!`);
+    } catch (_) {
+      showToast("Gagal menghubungi server saat menyelesaikan misi.");
+    } finally {
+      submitBtn.disabled = false;
     }
-
-    modal.classList.add("hidden");
-    appState = data.state;
-    renderAll();
-
-    const repeatNote = data.summary.is_repeat ? " (Misi Ulangan 50%)" : "";
-    showToast(`🎉 Misi Selesai! Kamu mendapat +${data.summary.earned_points} Poin${repeatNote}!`);
   });
 });
