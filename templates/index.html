@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mystery Munch — Gacha Makan Siang Kampus</title>
+  <title>Mystery Munch UI</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -310,13 +310,27 @@
         </div>
       </header>
 
+<!-- Filter Bertingkat: Kantin -> Warung -->
+      <div class="review-filter-bar" id="review-filter-bar">
+        <div class="review-filter-group">
+          <label for="filter-review-kantin">🏫 Kantin</label>
+          <select id="filter-review-kantin" class="review-select">
+            <option value="all">Semua Kantin</option>
+          </select>
+        </div>
+
+        <button type="button" class="btn btn-secondary btn-sm hidden" id="btn-reset-review-filter">
+          Reset Filter
+        </button>
+      </div>
+
       <div class="polaroid-grid" id="polaroid-feed">
         <div class="empty-state">
           Belum ada bukti makan siang yang diunggah. Ayo spin di Arena dan taklukkan kantin pertamamu!
         </div>
       </div>
     </section>
-
+ 
     <!-- ==================== TAB 3: POKÉDEX WARUNG ==================== -->
     <section id="tab-jurnal" class="tab-panel">
       <header class="page-header">
