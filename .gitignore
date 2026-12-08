@@ -23,6 +23,9 @@ instance/
 *.sqlite
 *.sqlite3
 
+# Progres & data testing lokal (agar tidak menimpa data tim)
+progress.json
+
 # Logs & OS / editor junk
 *.log
 .DS_Store
