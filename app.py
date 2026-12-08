@@ -108,6 +108,8 @@ class Party(db.Model):
     spin_version = db.Column(db.Integer, default=0, nullable=False)
     closed_warungs_json = db.Column(db.Text, default="[]", nullable=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    shared_photo = db.Column(db.Text, nullable=True)
+    host_submitted = db.Column(db.Boolean, default=False, nullable=False)
 
     members = db.relationship(
         "PartyMember",
@@ -503,6 +505,8 @@ def build_party_payload(user):
         "current_faculty_label": party.current_faculty_label,
         "current_warung_id": party.current_warung_id,
         "current_warung_nama": party.current_warung_nama,
+        "shared_photo": party.shared_photo,
+        "host_submitted": bool(party.host_submitted),
         "members": members_data,
         "my_quest": my_quest,
     }
@@ -754,12 +758,33 @@ def api_complete_quest():
     if not active:
         return jsonify({"ok": False, "error": "Tidak ada quest aktif untuk diselesaikan."}), 400
 
-    photo_base64 = payload.get("photo")
+    photo = payload.get("photo")
+
+    if active.get("is_party_quest"):
+        membership = PartyMember.query.filter_by(user_id=user.id).first()
+        if membership:
+            party = membership.party
+            if user.id == party.host_user_id:
+                # Host: simpan foto bukti ke party agar dipakai seluruh anggota, boleh submit tanpa foto
+                if photo:
+                    party.shared_photo = photo
+                party.host_submitted = True    
+
+            else:
+                # Bukan Host: abaikan upload dari client, wajib pakai foto dari Host
+                if not party.host_submitted and not party.shared_photo:
+                    return jsonify({
+                        "ok": False,
+                        "error": "Menunggu Host mengupload foto bukti terlebih dahulu sebelum kamu bisa menyelesaikan Team Quest!",
+                    }), 400
+                # Samakan foto dengan Host (bisa berupa foto atau None)
+                photo = party.shared_photo
+
     rating = max(1, min(5, int(payload.get("rating") or 5)))
     review_text = (payload.get("review") or "").strip()
 
     base_pts = get_base_points_for_mode(active["mode"])
-    photo_pts = GAME_CONFIG["poin_foto"] if photo_base64 else 0
+    photo_pts = GAME_CONFIG["poin_foto"] if photo else 0
     review_pts = GAME_CONFIG["poin_review"] if len(review_text) >= GAME_CONFIG["min_karakter_review"] else 0
 
     passport = progress.setdefault("passport", {})
@@ -796,7 +821,7 @@ def api_complete_quest():
     new_count = prev_entry.get("completed_count", 0) + 1
     menu_status[active["menu_id"]] = {
         "status": "mastered",
-        "photo": photo_base64 or prev_entry.get("photo"),
+        "photo": photo or prev_entry.get("photo"),
         "rating": rating,
         "review": review_text or prev_entry.get("review", ""),
         "completed_count": new_count,
@@ -831,7 +856,7 @@ def api_complete_quest():
         faculty_singkatan=active["faculty_singkatan"],
         faculty_kantin=active.get("faculty_kantin", ""),
         faculty_label=faculty_label,
-        photo=photo_base64,
+        photo=photo,
         rating=rating,
         review=review_text,
         date=client_date,
@@ -992,11 +1017,19 @@ def api_party_spin():
 
     host_progress = sync_daily_reset(load_user_progress(user), client_date)
 
-    if not is_reroll and host_progress.get("active_quest") and host_progress["active_quest"].get("is_party_quest"):
-        return jsonify({
-            "ok": False,
-            "error": "Selesaikan quest party aktif dulu atau gunakan tombol Reroll!",
-        }), 400
+    if not is_reroll:
+        pending_members = []
+        for member in party.members:
+            m_prog = host_progress if member.user_id == user.id else load_user_progress(member.user)
+            m_active = m_prog.get("active_quest")
+            if m_active and m_active.get("is_party_quest"):
+                pending_members.append(member.user.username)
+
+        if pending_members:
+            return jsonify({
+                "ok": False,
+                "error": f"Belum bisa spin menu baru! Menunggu anggota menyelesaikan quest & review: {', '.join(pending_members)}",
+            }), 400
     
     if is_reroll and host_progress.get("active_quest"):
             mode = host_progress["active_quest"]["mode"]
@@ -1054,6 +1087,8 @@ def api_party_spin():
     party.current_warung_id = wrg["id"]
     party.current_warung_nama = wrg["nama"]
     party.spin_version += 1
+    party.shared_photo = None
+    party.host_submitted = False
 
     db.session.commit()
 
@@ -1098,6 +1133,7 @@ def api_party_report_closed():
         party.current_warung_id = None
         party.current_warung_nama = None
         party.spin_version += 1
+        party.shared_photo = None
         for member in party.members:
             member.assigned_quest_json = None
             m_progress = load_user_progress(member.user)

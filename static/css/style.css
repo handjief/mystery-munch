@@ -1697,3 +1697,13 @@ textarea {
 .mode-bar .mode-btn.active:disabled {
   opacity: 0.95;
 }
+
+#party-photo-note {
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 0 !important;
+  margin-bottom: 14px !important;
+  text-align: left !important;
+  align-self: flex-start;
+  width: 100%;
+}
