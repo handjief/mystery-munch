@@ -959,48 +959,203 @@ function renderActiveQuest() {
   updateArenaLocks();
 }
 
-function renderPolaroidFeed() {
-  const feed = document.getElementById("polaroid-feed");
-  const reviews = reviewScope === "mine" ? getMyReviews() : getAllReviews();
-  document.getElementById("review-total-badge").textContent = `${reviews.length} Review`;
+let reviewKantinFilter = "all";
+let lastRenderedReviewSignature = "";
+let lastKantinOptionsSignature = "";
 
-  if (!reviews.length) {
-    const emptyMsg =
-      reviewScope === "mine"
-        ? "Kamu belum mengunggah review. Selesaikan quest pertamamu di Arena Spin!"
-        : "Belum ada bukti makan siang yang diunggah. Ayo spin di Arena dan taklukkan kantin pertamamu!";
-    feed.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
+function getReviewKantinCatalog() {
+  const catalog = new Map();
+
+  const faculties = Array.isArray(appState?.faculties) ? appState.faculties : [];
+  faculties.forEach((fac) => {
+    const label =
+      fac.faculty_label ||
+      (fac.kantin
+        ? `${fac.kantin} - ${fac.singkatan || fac.nama}`
+        : fac.singkatan || fac.nama || fac.id);
+    const key = String(fac.id || label);
+
+    if (!catalog.has(key)) {
+      catalog.set(key, {
+        key,
+        label,
+        aliases: new Set([fac.id, fac.nama, fac.singkatan, fac.faculty_label, label].filter(Boolean).map(String)),
+      });
+    }
+  });
+
+  const allRevs = [
+    ...(typeof getAllReviews === "function" ? getAllReviews() : (appState?.reviews || [])),
+    ...(typeof getMyReviews === "function" ? getMyReviews() : (appState?.my_reviews || [])),
+  ];
+
+  allRevs.forEach((r) => {
+    const kLabel = r.faculty_label || r.faculty_nama || r.kantin || "";
+    const kRawId = r.faculty_id || kLabel;
+    if (!kRawId) return;
+
+    let exists = false;
+    for (const item of catalog.values()) {
+      if (item.key === String(kRawId) || item.aliases.has(String(kRawId)) || (kLabel && item.aliases.has(String(kLabel)))) {
+        exists = true;
+        break;
+      }
+    }
+
+    if (!exists) {
+      const kKey = String(kRawId);
+      catalog.set(kKey, {
+        key: kKey,
+        label: kLabel || kKey,
+        aliases: new Set([r.faculty_id, r.faculty_label, r.faculty_nama, kLabel].filter(Boolean).map(String)),
+      });
+    }
+  });
+
+  return catalog;
+}
+
+function resolveReviewKantinKey(review, catalog) {
+  for (const item of catalog.values()) {
+    if (
+      (review.faculty_id && item.aliases.has(String(review.faculty_id))) ||
+      (review.faculty_label && item.aliases.has(String(review.faculty_label))) ||
+      (review.faculty_nama && item.aliases.has(String(review.faculty_nama)))
+    ) {
+      return item.key;
+    }
+  }
+  return String(review.faculty_id || review.faculty_label || review.faculty_nama || "");
+}
+
+function populateReviewKantinDropdown(catalog) {
+  const kantinSelect = document.getElementById("filter-review-kantin");
+  if (!kantinSelect) return;
+
+  const sig = Array.from(catalog.keys()).join("|");
+  if (sig !== lastKantinOptionsSignature) {
+    const options = [`<option value="all">Semua Kantin</option>`];
+    catalog.forEach((item) => {
+      options.push(`<option value="${escapeHtml(item.key)}">${escapeHtml(item.label)}</option>`);
+    });
+    kantinSelect.innerHTML = options.join("");
+    lastKantinOptionsSignature = sig;
+  }
+
+  if (reviewKantinFilter !== "all" && !catalog.has(reviewKantinFilter)) {
+    reviewKantinFilter = "all";
+  }
+  kantinSelect.value = reviewKantinFilter;
+}
+
+function applyReviewKantinFilter() {
+  const feed = document.getElementById("polaroid-feed");
+  const badge = document.getElementById("review-total-badge");
+  if (!feed) return;
+
+  const cards = feed.querySelectorAll(".polaroid-card");
+  if (!cards.length) return;
+
+  let visibleCount = 0;
+  cards.forEach((card) => {
+    const match = reviewKantinFilter === "all" || card.dataset.kantin === reviewKantinFilter;
+    card.classList.toggle("hidden", !match);
+    if (match) visibleCount += 1;
+  });
+
+  if (badge) {
+    badge.textContent = `${visibleCount} Review`;
+  }
+
+  let filterEmptyEl = document.getElementById("review-filter-empty");
+  if (visibleCount === 0) {
+    if (!filterEmptyEl) {
+      filterEmptyEl = document.createElement("div");
+      filterEmptyEl.id = "review-filter-empty";
+      filterEmptyEl.className = "empty-state";
+      filterEmptyEl.textContent = "Belum ada review untuk Kantin ini.";
+      feed.appendChild(filterEmptyEl);
+    }
+  } else if (filterEmptyEl) {
+    filterEmptyEl.remove();
+  }
+}
+
+function renderPolaroidFeed() {
+  const catalog = getReviewKantinCatalog();
+  populateReviewKantinDropdown(catalog);
+
+  const feed = document.getElementById("polaroid-feed");
+  const badge = document.getElementById("review-total-badge");
+  if (!feed) return;
+
+  const rawReviews =
+    reviewScope === "mine"
+      ? (typeof getMyReviews === "function"
+          ? getMyReviews()
+          : (appState.my_reviews || (appState.reviews || []).filter((r) => r.is_mine)))
+      : (typeof getAllReviews === "function"
+          ? getAllReviews()
+          : (appState.reviews || []));
+
+  if (!rawReviews.length) {
+    lastRenderedReviewSignature = `${reviewScope}|0`;
+    if (badge) badge.textContent = "0 Review";
+    feed.innerHTML = `
+      <div class="empty-state">
+        ${
+          reviewScope === "mine"
+            ? "Kamu belum memiliki review. Selesaikan quest pertamamu di Arena Spin!"
+            : "Belum ada bukti makan siang yang diunggah. Ayo spin di Arena dan taklukkan kantin pertamamu!"
+        }
+      </div>
+    `;
     return;
   }
 
-  const myId = getCurrentUser().id;
+  const sig = `${reviewScope}|${rawReviews.length}|${rawReviews[0]?.id ?? ""}|${rawReviews[rawReviews.length - 1]?.id ?? ""}`;
+  if (sig !== lastRenderedReviewSignature) {
+    const myId = getCurrentUser().id;
+    feed.innerHTML = rawReviews
+      .map((r) => {
+        const ratingVal = Math.min(5, Math.max(1, Number(r.rating) || 5));
+        const stars = "★".repeat(ratingVal) + "☆".repeat(5 - ratingVal);
+        const visual = r.photo
+          ? `<img class="polaroid-photo" src="${r.photo}" alt="${escapeHtml(r.menu_nama)}" loading="lazy" />`
+          : `<div class="polaroid-photo">${escapeHtml(r.menu_ikon || "🍽️")}</div>`;
+        const isMine = Boolean(r.is_mine || (myId != null && String(r.user_id) === String(myId)));
+        const authorName = r.author_name || r.username || "Mahasiswa";
+        const kantinKey = resolveReviewKantinKey(r, catalog);
 
-  feed.innerHTML = reviews
-    .map((r) => {
-      const ratingVal = Math.min(5, Math.max(1, Number(r.rating) || 5));
-      const stars = "★".repeat(ratingVal) + "☆".repeat(5 - ratingVal);
-      const visual = r.photo
-        ? `<img class="polaroid-photo" src="${r.photo}" alt="${escapeHtml(r.menu_nama)}" />`
-        : `<div class="polaroid-photo">${escapeHtml(r.menu_ikon || "🍽️")}</div>`;
-      const isMine = Boolean(r.is_mine || (myId != null && String(r.user_id) === String(myId)));
-      const authorName = r.author_name || r.username || "Mahasiswa";
+        return `
+          <article class="polaroid-card" data-kantin="${escapeHtml(kantinKey)}">
+            ${visual}
+            <div class="polaroid-author">
+              <span>👤 ${escapeHtml(authorName)}</span>
+              ${isMine ? `<span class="author-you-tag">Kamu</span>` : ""}
+            </div>
+            <div class="polaroid-title">${escapeHtml(r.menu_nama)}</div>
+            <div class="polaroid-meta">${escapeHtml(r.warung_nama)} • ${escapeHtml(r.faculty_singkatan || r.faculty_nama)} • ${escapeHtml(r.date)}</div>
+            <div class="polaroid-stars">${stars}</div>
+            ${r.review ? `<p class="polaroid-comment">"${escapeHtml(r.review)}"</p>` : ""}
+          </article>
+        `;
+      })
+      .join("");
+    lastRenderedReviewSignature = sig;
+  }
 
-      return `
-        <article class="polaroid-card">
-          ${visual}
-          <div class="polaroid-author">
-            <span>👤 ${escapeHtml(authorName)}</span>
-            ${isMine ? `<span class="author-you-tag">Kamu</span>` : ""}
-          </div>
-          <div class="polaroid-title">${escapeHtml(r.menu_nama)}</div>
-          <div class="polaroid-meta">${escapeHtml(r.warung_nama)} • ${escapeHtml(r.faculty_singkatan || r.faculty_nama)} • ${escapeHtml(r.date)}</div>
-          <div class="polaroid-stars">${stars}</div>
-          ${r.review ? `<p class="polaroid-comment">"${escapeHtml(r.review)}"</p>` : ""}
-        </article>
-      `;
-    })
-    .join("");
+  applyReviewKantinFilter();
 }
+
+const renderReviews = renderPolaroidFeed;
+
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "filter-review-kantin") {
+    reviewKantinFilter = e.target.value || "all";
+    applyReviewKantinFilter();
+  }
+});
 
 function renderPokedex() {
   const container = document.getElementById("pokedex-container");
@@ -1289,6 +1444,19 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
       renderPolaroidFeed();
     });
+  });
+
+  // Filter bertingkat Tembok Review (Kantin -> Warung)
+  document.getElementById("filter-review-kantin")?.addEventListener("change", (e) => {
+    reviewKantinFilter = e.target.value || "all";
+    reviewWarungFilter = "all"; // Reset warung setiap kali ganti kantin
+    renderReviews();
+  });
+
+  document.getElementById("btn-reset-review-filter")?.addEventListener("click", () => {
+    reviewKantinFilter = "all";
+    reviewWarungFilter = "all";
+    renderReviews();
   });
 
   // Filter Pokédex Warung

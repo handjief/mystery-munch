@@ -1707,3 +1707,93 @@ textarea {
   align-self: flex-start;
   width: 100%;
 }
+
+/* ==================== FILTER TEMBOK REVIEW ==================== */
+.review-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  background: var(--surface, #ffffff);
+  border: 1px solid var(--border, #e5e7eb);
+  border-radius: 14px;
+}
+
+.review-filter-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 200px;
+  flex: 1 1 220px;
+}
+
+.review-filter-group label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted, #6b7280);
+}
+
+.review-select {
+  width: 100%;
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--text-main, #111827);
+  background-color: var(--bg-subtle, #f9fafb);
+  border: 1px solid var(--border, #d1d5db);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.review-select:focus {
+  outline: none;
+  border-color: var(--accent, #f97316);
+}
+
+.review-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .review-filter-group {
+    min-width: 100%;
+  }
+}
+
+/* ==================== ARENA NOTICE CARDS (SOLO / TEAM) ==================== */
+.arena-notice-card {
+  text-align: center;
+  padding: 36px 24px;
+  margin-bottom: 20px;
+}
+
+.arena-notice-icon {
+  font-size: 2.3rem;
+  margin-bottom: 12px;
+}
+
+.arena-notice-card h3 {
+  font-size: 1.15rem;
+  line-height: 1.4;
+  margin-bottom: 14px;
+}
+
+.arena-notice-card p {
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: var(--ink-muted, var(--text-muted, #6b7280));
+  max-width: 460px;
+  margin: 0 auto 22px;
+}
+
+.arena-notice-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
