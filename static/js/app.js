@@ -235,7 +235,7 @@ function animateSlotMachine(quest, lockFacultyBox = false) {
 async function triggerSpin(isReroll = false) {
   if (isSpinning) return;
   if (!isReroll && appState.active_quest) {
-    showToast("Selesaikan misi aktif dulu atau gunakan tombol Reroll!");
+    showToast("Selesaikan quest aktif dulu atau gunakan tombol Reroll!");
     return;
   }
   try {
@@ -292,7 +292,7 @@ async function triggerReportClosed() {
 }
 
 // ------------------------------------------------------------------------------
-// 4. RENDER UI (SIDEBAR, MISI AKTIF, POLAROID, POKÉDEX WARUNG, PASPOR)
+// 4. RENDER UI (SIDEBAR, QUEST AKTIF, POLAROID, POKÉDEX WARUNG, PASPOR)
 // ------------------------------------------------------------------------------
 function updateModeUI(mode) {
   selectedMode = mode;
@@ -391,7 +391,7 @@ function renderActiveQuest() {
   }
 
   spinBtn.disabled = true;
-  spinBtn.textContent = "🎯 Misi Sedang Berjalan";
+  spinBtn.textContent = "🎯 Quest Sedang Berjalan";
   updateModeUI(quest.mode);
   card.classList.remove("hidden");
   rerollBtn.classList.remove("hidden");
@@ -727,7 +727,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btn-reroll").addEventListener("click", () => triggerSpin(true));
   document.getElementById("btn-report-closed").addEventListener("click", triggerReportClosed);
 
-  // Modal Penyelesaian Misi
+  // Modal Penyelesaian Quest
   const modal = document.getElementById("complete-modal");
   document.getElementById("btn-open-complete").addEventListener("click", () => {
     const q = appState.active_quest;
@@ -786,7 +786,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("review-char-counter").textContent = `${len} / 15 karakter ${status}`;
   });
 
-  // Submit penyelesaian misi ke Python
+  // Submit penyelesaian quest ke Python
   document.getElementById("complete-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const submitBtn = document.getElementById("btn-submit-mission");
@@ -809,7 +809,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       const data = await res.json();
       if (!data.ok) {
-        showToast(data.error || "Gagal menyelesaikan misi.");
+        showToast(data.error || "Gagal menyelesaikan quest.");
         return;
       }
 
@@ -817,10 +817,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       appState = data.state;
       renderAll();
 
-      const repeatNote = data.summary.is_repeat ? " (Misi Ulangan 50%)" : "";
-      showToast(`🎉 Misi Selesai! Kamu mendapat +${data.summary.earned_points} Poin${repeatNote}!`);
+      const repeatNote = data.summary.is_repeat ? " (Quest Ulangan 50%)" : "";
+      showToast(`🎉 Quest Selesai! Kamu mendapat +${data.summary.earned_points} Poin${repeatNote}!`);
     } catch (_) {
-      showToast("Gagal menghubungi server saat menyelesaikan misi.");
+      showToast("Gagal menghubungi server saat menyelesaikan quest.");
     } finally {
       submitBtn.disabled = false;
     }

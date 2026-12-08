@@ -198,7 +198,7 @@ def pick_drink_for_combo(faculty, warung, closed_warungs):
 
 
 def build_quest_from_roll(mode, fac, wrg, mnu, progress):
-    """Membentuk objek Misi Aktif & menandai item sebagai 'discovered' di Pokédex."""
+    """Membentuk objek Quest Aktif & menandai item sebagai 'discovered' di Pokédex."""
     closed_warungs = set(progress.get("closed_warungs_today", []))
 
     drink_id = None
@@ -353,7 +353,7 @@ def api_report_closed():
     active = progress.get("active_quest")
 
     if not active:
-        return jsonify({"ok": False, "error": "Tidak ada misi aktif."}), 400
+        return jsonify({"ok": False, "error": "Tidak ada quest aktif."}), 400
 
     closed_list = progress.setdefault("closed_warungs_today", [])
     if active["warung_id"] not in closed_list:
@@ -388,14 +388,14 @@ def api_report_closed():
 
 @app.route("/api/complete-quest", methods=["POST"])
 def api_complete_quest():
-    """Menyelesaikan misi aktif, menghitung poin (termasuk aturan misi ulangan), & update Pokédex Warung/paspor."""
+    """Menyelesaikan quest aktif, menghitung poin (termasuk aturan quest ulangan), & update Pokédex Warung/paspor."""
     payload = request.get_json(silent=True) or {}
     client_date = payload.get("client_date") or datetime.now().strftime("%Y-%m-%d")
     progress = sync_daily_reset(load_progress(), client_date)
     active = progress.get("active_quest")
 
     if not active:
-        return jsonify({"ok": False, "error": "Tidak ada misi aktif untuk diselesaikan."}), 400
+        return jsonify({"ok": False, "error": "Tidak ada quest aktif untuk diselesaikan."}), 400
 
     photo_base64 = payload.get("photo")  # Boleh None jika user tidak upload foto
     rating = int(payload.get("rating") or 5)
@@ -487,7 +487,7 @@ def api_complete_quest():
     }
     progress.setdefault("reviews", []).insert(0, review_card)
 
-    # Kosongkan misi aktif setelah selesai
+    # Kosongkan quest aktif setelah selesai
     progress["active_quest"] = None
     save_progress(progress)
 
