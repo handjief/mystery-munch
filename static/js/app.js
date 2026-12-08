@@ -147,6 +147,75 @@ function updateStarButtons(val) {
   });
 }
 
+function syncCompleteModalForParty() {
+  const q = appState?.active_quest;
+  const party = appState?.party;
+  const isNonHostParty = Boolean(q && q.is_party_quest && party && !party.is_host);
+
+  const fileInput = document.querySelector('input[type="file"]');
+  if (!fileInput) return;
+
+  const modal = fileInput.closest(".modal, .modal-overlay, [role='dialog']") || document;
+  const uploadWrapper =
+    fileInput.closest(".form-group, .upload-zone, .upload-area, .photo-upload, label") ||
+    fileInput.parentElement;
+  const photoPreviewImg = modal.querySelector("img");
+  const photoPreviewBox = document.getElementById("photo-preview-box") || photoPreviewImg?.parentElement;
+  const submitBtn =
+    document.getElementById("btn-submit-mission") ||
+    modal.querySelector('button[type="submit"], #btn-submit-complete, #btn-confirm-complete');
+
+  let partyPhotoNote = document.getElementById("party-photo-note");
+  if (!partyPhotoNote && uploadWrapper && uploadWrapper.parentNode) {
+    partyPhotoNote = document.createElement("p");
+    partyPhotoNote.id = "party-photo-note";
+    partyPhotoNote.className = "hidden";
+    uploadWrapper.parentNode.insertBefore(partyPhotoNote, uploadWrapper);
+  }
+
+  if (isNonHostParty) {
+    fileInput.disabled = true;
+    fileInput.value = "";
+    if (uploadWrapper) uploadWrapper.classList.add("hidden");
+    if (partyPhotoNote) partyPhotoNote.classList.remove("hidden");
+
+    const hostFinished = Boolean(party.host_submitted || party.shared_photo);
+
+    if (party.shared_photo) {
+      if (partyPhotoNote) {
+        partyPhotoNote.textContent = "✅ Foto bukti diambil otomatis dari Host. Silakan isi rating & review kamu!";
+      }
+      if (photoPreviewImg) {
+        photoPreviewImg.src = party.shared_photo;
+        photoPreviewImg.classList.remove("hidden");
+      }
+      if (photoPreviewBox) photoPreviewBox.classList.remove("hidden");
+      if (submitBtn) submitBtn.disabled = false;
+    } else if (hostFinished) {
+      // Host sudah submit tanpa foto -> non-Host boleh langsung submit (tanpa poin bonus foto)
+      if (partyPhotoNote) {
+        partyPhotoNote.textContent = "ℹ️ Host menyelesaikan tanpa foto bukti. Kamu bisa langsung isi rating & review (tanpa poin bonus foto).";
+      }
+      if (photoPreviewImg) photoPreviewImg.classList.add("hidden");
+      if (photoPreviewBox) photoPreviewBox.classList.add("hidden");
+      if (submitBtn) submitBtn.disabled = false;
+    } else {
+      // Host belum submit sama sekali
+      if (partyPhotoNote) {
+        partyPhotoNote.textContent = "⏳ Menunggu Host menyelesaikan quest terlebih dahulu...";
+      }
+      if (photoPreviewImg) photoPreviewImg.classList.add("hidden");
+      if (photoPreviewBox) photoPreviewBox.classList.add("hidden");
+      if (submitBtn) submitBtn.disabled = true;
+    }
+  } else {
+    fileInput.disabled = false;
+    if (uploadWrapper) uploadWrapper.classList.remove("hidden");
+    if (partyPhotoNote) partyPhotoNote.classList.add("hidden");
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+
 // ------------------------------------------------------------------------------
 // 1. KOMPRESI GAMBAR CLIENT-SIDE (<canvas> max width 400px, JPEG 0.7)
 // ------------------------------------------------------------------------------
@@ -302,6 +371,7 @@ async function syncWithServer({ animateIfNewPartySpin = false } = {}) {
   appState = data.state;
   renderAll();
   managePartyPolling();
+  syncCompleteModalForParty();
   return true;
 }
 
@@ -633,29 +703,47 @@ function getActiveQuestLocks() {
 
 function updateArenaLocks() {
   const { hasSoloQuest, hasPartyQuest, activeMode } = getActiveQuestLocks();
+  const party = appState?.party || null;
+
+  // Cek apakah ada anggota party yang sudah dapat menu tapi belum selesai review
+  const hasPendingPartyMembers = Boolean(
+    party &&
+    party.status === "spun" &&
+    Array.isArray(party.members) &&
+    party.members.some((m) => m.assigned_menu && !m.quest_completed)
+  );
 
   const soloTabBtn = document.querySelector('#arena-mode-tabs [data-arena-tab="solo"]');
   const teamTabBtn = document.querySelector('#arena-mode-tabs [data-arena-tab="team"]');
 
-  // Kunci tab Team jika ada Solo Quest aktif; kunci tab Solo jika ada Party Quest aktif
   if (teamTabBtn) {
     teamTabBtn.disabled = hasSoloQuest;
     teamTabBtn.title = hasSoloQuest ? "Selesaikan Quest Solo aktif terlebih dahulu" : "";
   }
   if (soloTabBtn) {
-    soloTabBtn.disabled = hasPartyQuest;
-    soloTabBtn.title = hasPartyQuest ? "Selesaikan Team Quest aktif atau keluar Party dulu" : "";
+    soloTabBtn.disabled = hasPartyQuest || hasPendingPartyMembers;
+    soloTabBtn.title = (hasPartyQuest || hasPendingPartyMembers)
+      ? "Menunggu semua anggota Team Quest selesai atau keluar Party dulu"
+      : "";
   }
 
-  // Kunci tombol mode (Makan Siang / Paket Komplit / Jajan) jika ada quest aktif
-  const lockModes = hasSoloQuest || hasPartyQuest;
+  // Kunci tombol mode jika ada quest aktif ATAU ada anggota party yang belum selesai review
+  const lockModes = hasSoloQuest || hasPartyQuest || hasPendingPartyMembers;
+  const lockedModeValue = activeMode || (hasPendingPartyMembers ? party.mode : null);
   document.querySelectorAll(".mode-btn").forEach((btn) => {
-    const isCurrentQuestMode = btn.dataset.mode === activeMode;
+    const isCurrentQuestMode = btn.dataset.mode === lockedModeValue;
     btn.disabled = lockModes;
-    if (lockModes) {
+    if (lockModes && lockedModeValue) {
       btn.classList.toggle("active", isCurrentQuestMode);
     }
   });
+
+  // Kunci tombol Spin Host jika masih ada anggota party yang belum selesai review
+  const spinBtn = document.getElementById("btn-spin");
+  if (spinBtn && party && party.is_host && hasPendingPartyMembers) {
+    spinBtn.disabled = true;
+    spinBtn.title = "Menunggu semua anggota menyelesaikan quest & review";
+  }
 }
 
 function renderArenaLayout() {
@@ -1277,6 +1365,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     document.getElementById("review-char-counter").textContent = "0 / 15 karakter (opsional)";
     document.getElementById("modal-quest-label").textContent = `${q.menu_nama} • ${q.warung_nama}`;
     modal.classList.remove("hidden");
+    syncCompleteModalForParty();
   });
 
   document.getElementById("btn-close-modal").addEventListener("click", () => {
@@ -1415,6 +1504,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     const submitBtn = document.getElementById("btn-submit-mission");
     if (submitBtn.disabled) return;
 
+    const isNonHostParty = Boolean(
+      appState &&
+        appState.active_quest &&
+        appState.active_quest.is_party_quest &&
+        appState.party &&
+        !appState.party.is_host
+    );
+
+    let photoToSend = compressedPhotoBase64;
+    if (isNonHostParty) {
+      const hostReady = Boolean(appState.party.host_submitted || appState.party.shared_photo);
+      if (!hostReady) {
+        showToast("Menunggu Host menyelesaikan quest terlebih dahulu!");
+        return;
+      }
+      photoToSend = appState.party.shared_photo || "";
+    } 
+
     submitBtn.disabled = true;
     const reviewText = document.getElementById("input-review").value;
 
@@ -1424,7 +1531,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           client_date: getLocalDateString(),
-          photo: compressedPhotoBase64,
+          photo: photoToSend,
           rating: selectedRating,
           review: reviewText,
         }),
@@ -1442,11 +1549,11 @@ document.addEventListener("DOMContentLoaded", async () => {
       renderAll();
 
       const repeatNote = data.summary.is_repeat ? " (Quest Ulangan 50%)" : "";
-      showToast(`🎉 Quest Selesai! Kamu mendapat +${data.summary.earned_points} Poin${repeatNote}!`);
+      showToast("🎉 Quest Selesai! Kamu mendapat +" + data.summary.earned_points + " Poin" + repeatNote + "!");
     } catch (_) {
       showToast("Gagal menghubungi server saat menyelesaikan quest.");
     } finally {
       submitBtn.disabled = false;
     }
   });
-});
+})
