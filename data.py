@@ -345,7 +345,7 @@ FACULTIES = [
     },
     {
         "id": "fak_2",
-        "nama": "Fakultas Rumpun Ilmu Kesehatan",
+        "nama": "Rumpun Ilmu Kesehatan",
         "singkatan": "RIK",
         "kantin": "Kanrik",
         "ikon": "🩺",

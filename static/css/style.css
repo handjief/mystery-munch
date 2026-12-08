@@ -941,6 +941,16 @@ textarea:focus-visible {
   gap: 16px;
 }
 
+.passport-coming-note,
+.passport-grid + p {
+  margin-top: 28px;
+  padding-top: 14px;
+  border-top: 1.5px dashed var(--border-soft);
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--ink-muted);
+}
+
 .stamp-card {
   border: 2px dashed #C7BAA6;
   background: var(--locked);
@@ -992,12 +1002,21 @@ textarea:focus-visible {
   position: fixed;
   inset: 0;
   background: rgba(31, 24, 25, 0.65);
-  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 16px;
   z-index: 100;
+  animation: backdropFadeIn 0.2s ease-out;
+}
+
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .modal-card {
@@ -1220,7 +1239,8 @@ input[type="file"], textarea {
   position: fixed;
   bottom: 24px;
   left: 50%;
-  transform: translateX(-50%);
+  transform: translate(-50%, 24px) scale(0.95);
+  opacity: 0;
   background: var(--ink);
   color: var(--yellow);
   padding: 12px 22px;
@@ -1231,6 +1251,18 @@ input[type="file"], textarea {
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.25);
   max-width: calc(100vw - 32px);
   text-align: center;
+  pointer-events: none;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+}
+
+.toast.toast-show {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+}
+
+.toast.toast-leave {
+  transform: translate(-50%, 16px) scale(0.96);
+  opacity: 0;
 }
 
 .hidden {

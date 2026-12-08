@@ -22,12 +22,32 @@ function getLocalDateString() {
   return `${y}-${m}-${d}`;
 }
 
-function showToast(message) {
+let toastTimer = null;
+let toastHideTimer = null;
+
+function showToast(message, duration = 2800) {
   const toast = document.getElementById("toast-msg");
+  if (!toast) return;
+
+  clearTimeout(toastTimer);
+  clearTimeout(toastHideTimer);
+
   toast.textContent = message;
-  toast.classList.remove("hidden");
-  clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => toast.classList.add("hidden"), 3500);
+  toast.classList.remove("hidden", "toast-leave");
+
+  // Paksa reflow agar animasi masuk terpicu ulang saat toast dipanggil beruntun
+  void toast.offsetWidth;
+  toast.classList.add("toast-show");
+
+  toastTimer = setTimeout(() => {
+    toast.classList.remove("toast-show");
+    toast.classList.add("toast-leave");
+
+    toastHideTimer = setTimeout(() => {
+      toast.classList.add("hidden");
+      toast.classList.remove("toast-leave");
+    }, 260);
+  }, duration);
 }
 
 function formatRupiah(num) {
@@ -537,46 +557,69 @@ function openWarungModal(facultyId, warungId) {
 
   const prog = getWarungProgress(warung);
   const statusMap = appState.menu_status || {};
-  const locHeading = formatFacultyLocation(fac.kantin, fac.nama);
+  const locHeading = formatFacultyLocation(fac.kantin, fac.singkatan || fac.nama);
 
-  document.getElementById("warung-modal-title").textContent = warung.nama;
-  document.getElementById("warung-modal-sub").textContent =
-    `${locHeading} • ${prog.tried}/${prog.total} Menu Dicoba`;
+  document.getElementById("warung-modal-title").textContent = prog.unlocked
+    ? warung.nama
+    : "??? (Warung Misteri)";
+
+  document.getElementById("warung-modal-sub").textContent = prog.unlocked
+    ? `${locHeading} • ${prog.tried}/${prog.total} Menu Dicoba`
+    : `${locHeading} • Kunjungi lewat Arena Spin untuk membuka (${prog.total} menu)`;
 
   const kategoriLabel = {
     makanan_berat: "Makanan Berat",
-    jajanan: "Jajanan",
+    snack: "Snack / Jajanan",
+    dessert: "Dessert",
     minuman: "Minuman",
   };
 
-  const listEl = document.getElementById("warung-modal-menus");
-  listEl.innerHTML = (warung.menu || [])
-    .map((m) => {
-      const entry = statusMap[m.id];
-      const isTried = entry?.status === "mastered";
-      const stars = isTried && entry.rating ? ` • ${"★".repeat(entry.rating)}` : "";
+  const fragment = document.createDocumentFragment();
+
+  (warung.menu || []).forEach((m) => {
+    const entry = statusMap[m.id];
+    const isRevealed = prog.unlocked && entry?.status === "mastered";
+
+    const row = document.createElement("div");
+    row.className = `warung-menu-row ${isRevealed ? "tried" : "mystery"}`;
+
+    if (isRevealed) {
+      const stars = entry.rating ? ` • ${"★".repeat(entry.rating)}` : "";
       const katText = kategoriLabel[m.kategori] || m.kategori || "Menu";
 
-      return `
-        <div class="warung-menu-row ${isTried ? "tried" : ""}">
-          <div class="warung-menu-left">
-            <span class="warung-menu-icon">${escapeHtml(m.ikon || "🍽️")}</span>
-            <div>
-              <div class="warung-menu-name">${escapeHtml(m.nama)}</div>
-              <div class="warung-menu-meta">${escapeHtml(katText)}${stars}</div>
-            </div>
-          </div>
-          <div class="warung-menu-right">
-            <span class="warung-menu-price mono">${formatRupiah(m.harga)}</span>
-            <span class="warung-menu-badge ${isTried ? "is-tried" : ""}">
-              ${isTried ? "✅ Dicoba" : "Belum"}
-            </span>
+      row.innerHTML = `
+        <div class="warung-menu-left">
+          <span class="warung-menu-icon">${escapeHtml(m.ikon || "🍽️")}</span>
+          <div>
+            <div class="warung-menu-name">${escapeHtml(m.nama)}</div>
+            <div class="warung-menu-meta">${escapeHtml(katText)}${stars}</div>
           </div>
         </div>
+        <div class="warung-menu-right">
+          <span class="warung-menu-price mono">${formatRupiah(m.harga)}</span>
+          <span class="warung-menu-badge is-tried">✅ Dicoba</span>
+        </div>
       `;
-    })
-    .join("");
+    } else {
+      row.innerHTML = `
+        <div class="warung-menu-left">
+          <span class="warung-menu-icon mystery-icon">❓</span>
+          <div>
+            <div class="warung-menu-name">???</div>
+            <div class="warung-menu-meta">Menu belum dicoba</div>
+          </div>
+        </div>
+        <div class="warung-menu-right">
+          <span class="warung-menu-price mono">Rp???</span>
+          <span class="warung-menu-badge">🔒 Misteri</span>
+        </div>
+      `;
+    }
 
+    fragment.appendChild(row);
+  });
+
+  document.getElementById("warung-modal-menus").replaceChildren(fragment);
   document.getElementById("warung-modal").classList.remove("hidden");
 }
 
@@ -655,15 +698,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
-  // Klik Kartu Warung di Pokédex (Event Delegation)
+  // Klik Kartu Warung di Pokédex (terbuka maupun terkunci bisa diklik)
   document.getElementById("pokedex-container").addEventListener("click", (e) => {
     const cardBtn = e.target.closest(".warung-card-btn");
     if (!cardBtn) return;
-
-    if (cardBtn.dataset.unlocked !== "true") {
-      showToast("Selesaikan minimal 1 misi di warung ini lewat Arena Spin untuk membuka daftar menunya!");
-      return;
-    }
 
     openWarungModal(cardBtn.dataset.facultyId, cardBtn.dataset.warungId);
   });
