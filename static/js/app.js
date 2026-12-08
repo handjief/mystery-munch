@@ -1,6 +1,6 @@
 // static/js/app.js
 // ==============================================================================
-// LOGIKA INTERAKSI BROWSER, ANIMASI SLOT, & KOMPRESI GAMBAR - MYSTERY MUNCH
+// LOGIKA INTERAKSI BROWSER, ANIMASI SLOT, PARTY, AUTH, & KOMPRESI GAMBAR
 // ==============================================================================
 
 const bootstrapEl = document.getElementById("app-bootstrap");
@@ -11,8 +11,14 @@ let appState = bootstrapEl?.dataset.initialState
 let selectedMode = "makan_siang";
 let selectedRating = 5;
 let dexFilter = "all";
+let reviewScope = "all";
+let authMode = "register";
 let compressedPhotoBase64 = null;
 let isSpinning = false;
+
+let partyPollTimer = null;
+let isPartyPolling = false;
+let lastKnownPartySpinKey = null;
 
 function getLocalDateString() {
   const now = new Date();
@@ -71,6 +77,34 @@ function formatFacultyLocation(kantin, facultyNama) {
 function formatQuestLocation(quest) {
   const kantin = quest.faculty_kantin || quest.kantin_nama;
   return formatFacultyLocation(kantin, quest.faculty_nama);
+}
+
+function getAllReviews() {
+  return appState.all_reviews ?? appState.reviews ?? [];
+}
+
+function getMyReviews() {
+  if (Array.isArray(appState.my_reviews)) return appState.my_reviews;
+  const myId = appState.user?.id;
+  return getAllReviews().filter(
+    (r) => r.is_mine || (myId != null && String(r.user_id) === String(myId))
+  );
+}
+
+function getPartySpinKey(state) {
+  const party = state?.party;
+  const quest = state?.active_quest;
+  if (!party || !quest) return null;
+  if (party.spin_id != null) return String(party.spin_id);
+  return `${party.code}:${quest.warung_id}:${quest.menu_id}:${quest.drink_id || ""}`;
+}
+
+function isInParty() {
+  return Boolean(appState.party && appState.party.code);
+}
+
+function isPartyHost() {
+  return Boolean(appState.party && appState.party.is_host);
 }
 
 function isWarungUnlocked(warung) {
@@ -173,6 +207,7 @@ function buildDummyPools() {
 function animateSlotMachine(quest, lockFacultyBox = false) {
   return new Promise((resolve) => {
     isSpinning = true;
+    updateModeUI(quest.mode);
     document.getElementById("btn-spin").disabled = true;
     document.getElementById("btn-reroll").disabled = true;
 
@@ -232,8 +267,68 @@ function animateSlotMachine(quest, lockFacultyBox = false) {
 // ------------------------------------------------------------------------------
 // 3. KOMUNIKASI API DENGAN BACKEND PYTHON (Flask)
 // ------------------------------------------------------------------------------
+async function syncWithServer({ animateIfNewPartySpin = false } = {}) {
+  const res = await fetch("/api/sync", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ client_date: getLocalDateString() }),
+  });
+  const data = await res.json();
+  if (!data.ok || !data.state) return false;
+
+  const prevSpinKey = lastKnownPartySpinKey;
+  const nextSpinKey = getPartySpinKey(data.state);
+
+  const shouldAnimateMemberSpin =
+    animateIfNewPartySpin &&
+    !isSpinning &&
+    data.state.party &&
+    !data.state.party.is_host &&
+    data.state.active_quest &&
+    nextSpinKey &&
+    nextSpinKey !== prevSpinKey;
+
+  lastKnownPartySpinKey = nextSpinKey;
+
+  if (shouldAnimateMemberSpin) {
+    document.getElementById("active-quest-card").classList.add("hidden");
+    showToast("🎉 Host memutar gacha! Lihat menu yang kamu dapatkan...");
+    await animateSlotMachine(data.state.active_quest, false);
+  }
+
+  appState = data.state;
+  renderAll();
+  managePartyPolling();
+  return true;
+}
+
+function managePartyPolling() {
+  if (isInParty()) {
+    if (!partyPollTimer) {
+      partyPollTimer = setInterval(async () => {
+        if (isSpinning || isPartyPolling || document.hidden) return;
+        isPartyPolling = true;
+        try {
+          await syncWithServer({ animateIfNewPartySpin: true });
+        } catch (_) {
+          // Abaikan gangguan jaringan sementara saat polling
+        } finally {
+          isPartyPolling = false;
+        }
+      }, 3500);
+    }
+  } else if (partyPollTimer) {
+    clearInterval(partyPollTimer);
+    partyPollTimer = null;
+  }
+}
+
 async function triggerSpin(isReroll = false) {
   if (isSpinning) return;
+  if (isInParty() && !isPartyHost()) {
+    showToast("Hanya Host party yang bisa memutar atau reroll gacha.");
+    return;
+  }
   if (!isReroll && appState.active_quest) {
     showToast("Selesaikan quest aktif dulu atau gunakan tombol Reroll!");
     return;
@@ -257,7 +352,9 @@ async function triggerSpin(isReroll = false) {
     document.getElementById("active-quest-card").classList.add("hidden");
     await animateSlotMachine(data.quest, false);
     appState = data.state;
+    lastKnownPartySpinKey = getPartySpinKey(appState);
     renderAll();
+    managePartyPolling();
   } catch (err) {
     showToast("Terjadi kesalahan koneksi ke server Python.");
   }
@@ -265,6 +362,10 @@ async function triggerSpin(isReroll = false) {
 
 async function triggerReportClosed() {
   if (isSpinning) return;
+  if (isInParty() && !isPartyHost()) {
+    showToast("Hanya Host party yang bisa melaporkan warung tutup untuk seluruh party.");
+    return;
+  }
   try {
     const res = await fetch("/api/report-closed", {
       method: "POST",
@@ -285,14 +386,122 @@ async function triggerReportClosed() {
     document.getElementById("active-quest-card").classList.add("hidden");
     await animateSlotMachine(data.quest, true);
     appState = data.state;
+    lastKnownPartySpinKey = getPartySpinKey(appState);
     renderAll();
   } catch (err) {
     showToast("Gagal menghubungi server.");
   }
 }
 
+async function createParty() {
+  const btn = document.getElementById("btn-party-create");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/party/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_date: getLocalDateString() }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast(data.error || "Gagal membuat party.");
+      return;
+    }
+    appState = data.state;
+    lastKnownPartySpinKey = getPartySpinKey(appState);
+    renderAll();
+    managePartyPolling();
+    showToast(`🎉 Party dibuat! Bagikan kode ${appState.party?.code || ""} ke temanmu.`);
+  } catch (_) {
+    showToast("Gagal menghubungi server saat membuat party.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function joinParty() {
+  const input = document.getElementById("input-party-code");
+  const code = (input.value || "").trim().toUpperCase();
+  if (!code) {
+    showToast("Masukkan kode party terlebih dahulu.");
+    input.focus();
+    return;
+  }
+
+  const btn = document.getElementById("btn-party-join");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/party/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, client_date: getLocalDateString() }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast(data.error || "Gagal bergabung ke party.");
+      return;
+    }
+    input.value = "";
+    appState = data.state;
+    lastKnownPartySpinKey = getPartySpinKey(appState);
+    renderAll();
+    managePartyPolling();
+    showToast(`✅ Berhasil bergabung ke Party ${appState.party?.code || code}!`);
+  } catch (_) {
+    showToast("Gagal menghubungi server saat bergabung ke party.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function leaveParty() {
+  const btn = document.getElementById("btn-party-leave");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/party/leave", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_date: getLocalDateString() }),
+    });
+    const data = await res.json();
+    if (!data.ok) {
+      showToast(data.error || "Gagal keluar dari party.");
+      return;
+    }
+    appState = data.state;
+    lastKnownPartySpinKey = null;
+    renderAll();
+    managePartyPolling();
+    showToast("Kamu telah keluar dari party.");
+  } catch (_) {
+    showToast("Gagal menghubungi server.");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function copyPartyCode() {
+  const code = appState.party?.code;
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    showToast(`📋 Kode party ${code} disalin!`);
+  } catch (_) {
+    const temp = document.createElement("input");
+    temp.value = code;
+    document.body.appendChild(temp);
+    temp.select();
+    document.execCommand("copy");
+    document.body.removeChild(temp);
+    showToast(`📋 Kode party ${code} disalin!`);
+  }
+}
+
 // ------------------------------------------------------------------------------
-// 4. RENDER UI (SIDEBAR, QUEST AKTIF, POLAROID, POKÉDEX WARUNG, PASPOR)
+// 4. RENDER UI (SIDEBAR, PARTY, QUEST AKTIF, POLAROID, POKÉDEX, PASPOR)
 // ------------------------------------------------------------------------------
 function updateModeUI(mode) {
   selectedMode = mode;
@@ -332,6 +541,16 @@ function countUnlockedWarungs() {
 }
 
 function renderSidebar() {
+  const user = appState.user || { username: "Tamu", is_guest: true };
+  const usernameEl = document.getElementById("player-username");
+  const authBtn = document.getElementById("btn-open-auth");
+  if (usernameEl) {
+    usernameEl.textContent = user.is_guest ? `${user.username} (Tamu)` : `@${user.username}`;
+  }
+  if (authBtn) {
+    authBtn.textContent = user.is_guest ? "Simpan Akun" : "Akun";
+  }
+
   document.getElementById("total-points").textContent = appState.points;
   document.getElementById("level-icon").textContent = appState.level.ikon;
   document.getElementById("level-title").textContent = appState.level.gelar;
@@ -359,11 +578,98 @@ function renderSidebar() {
     freeLeft > 0 ? `Gratis ${freeLeft}x` : `-${rerollCost} Poin`;
 
   document.getElementById("nav-quest-dot").classList.toggle("hidden", !appState.active_quest);
-  document.getElementById("nav-review-count").textContent = (appState.reviews || []).length;
+  document.getElementById("nav-review-count").textContent = getAllReviews().length;
 
   const { unlocked } = countUnlockedWarungs();
   document.getElementById("nav-dex-count").textContent = `${unlocked}`;
   document.getElementById("nav-stamp-count").textContent = `${Object.keys(appState.passport || {}).length}`;
+}
+
+function renderPartyPanel() {
+  const idleView = document.getElementById("party-idle-view");
+  const activeView = document.getElementById("party-active-view");
+  const party = appState.party;
+
+  if (!party || !party.code) {
+    idleView.classList.remove("hidden");
+    activeView.classList.add("hidden");
+    document.querySelectorAll(".mode-btn").forEach((btn) => {
+      btn.disabled = false;
+    });
+    return;
+  }
+
+  idleView.classList.add("hidden");
+  activeView.classList.remove("hidden");
+
+  const members = party.members || [];
+  const maxMembers = party.max_members || 6;
+  const hostFlag = Boolean(party.is_host);
+
+  document.getElementById("party-code-display").textContent = party.code;
+  document.getElementById("party-member-count").textContent = `${members.length} / ${maxMembers}`;
+
+  const roleBadge = document.getElementById("party-role-badge");
+  roleBadge.textContent = hostFlag ? "👑 Host" : "🙋 Anggota";
+  roleBadge.className = hostFlag ? "pill pill-accent" : "pill pill-muted";
+
+  const statusText = document.getElementById("party-status-text");
+  if (appState.active_quest) {
+    statusText.textContent =
+      "Warung sudah terpilih! Setiap anggota mendapat menu berbeda dan bisa menyelesaikan quest masing-masing.";
+  } else if (hostFlag) {
+    statusText.textContent =
+      "Bagikan kode ke temanmu, lalu tekan Spin untuk mengacak 1 warung dengan menu berbeda untuk tiap orang.";
+  } else {
+    statusText.textContent =
+      "Menunggu Host memutar mesin slot untuk menentukan warung & menu masing-masing...";
+  }
+
+  // Non-host tidak bisa mengubah mode spin
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.disabled = !hostFlag;
+  });
+
+  const listEl = document.getElementById("party-members-list");
+  listEl.innerHTML = members
+    .map((m) => {
+      const q = m.quest || m.active_quest;
+      const isDone = Boolean(m.quest_completed || m.completed);
+      let assignmentHtml = `<span class="party-member-waiting">Menunggu spin...</span>`;
+
+      if (q && q.menu_nama) {
+        const drinkPart = q.drink_nama ? ` + ${escapeHtml(q.drink_nama)}` : "";
+        assignmentHtml = `
+          <div class="party-member-menu">
+            <span>${escapeHtml(q.menu_ikon || "🍽️")} ${escapeHtml(q.menu_nama)}${drinkPart}</span>
+            <span class="party-member-status ${isDone ? "is-done" : ""}">
+              ${isDone ? "✅ Selesai" : "🎯 Aktif"}
+            </span>
+          </div>
+        `;
+      } else if (isDone) {
+        assignmentHtml = `
+          <div class="party-member-menu">
+            <span>Quest party selesai</span>
+            <span class="party-member-status is-done">✅ Selesai</span>
+          </div>
+        `;
+      }
+
+      const hostIcon = m.is_host ? "👑 " : "";
+      const meTag = m.is_me ? `<span class="party-me-tag">Kamu</span>` : "";
+
+      return `
+        <div class="party-member-card ${m.is_me ? "is-me" : ""}">
+          <div class="party-member-top">
+            <strong class="party-member-name">${hostIcon}${escapeHtml(m.username || "Player")}</strong>
+            ${meTag}
+          </div>
+          ${assignmentHtml}
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function resetReelsToMystery() {
@@ -380,21 +686,34 @@ function renderActiveQuest() {
   const card = document.getElementById("active-quest-card");
   const rerollBtn = document.getElementById("btn-reroll");
   const spinBtn = document.getElementById("btn-spin");
+  const closedBtn = document.getElementById("btn-report-closed");
+
+  const inParty = isInParty();
+  const host = isPartyHost();
 
   if (!quest) {
     card.classList.add("hidden");
     rerollBtn.classList.add("hidden");
-    spinBtn.disabled = isSpinning;
-    spinBtn.textContent = "🎲 Spin Sekarang";
+    if (inParty && !host) {
+      spinBtn.disabled = true;
+      spinBtn.textContent = "⏳ Menunggu Host Spin";
+    } else {
+      spinBtn.disabled = isSpinning;
+      spinBtn.textContent = inParty ? "🎲 Spin Party Sekarang" : "🎲 Spin Sekarang";
+    }
     if (!isSpinning) resetReelsToMystery();
     return;
   }
 
   spinBtn.disabled = true;
-  spinBtn.textContent = "🎯 Quest Sedang Berjalan";
+  spinBtn.textContent = inParty ? "🎯 Quest Party Berjalan" : "🎯 Quest Sedang Berjalan";
   updateModeUI(quest.mode);
   card.classList.remove("hidden");
-  rerollBtn.classList.remove("hidden");
+
+  // Hanya pemain solo atau Host party yang bisa reroll / lapor warung tutup
+  const canControlSpin = !inParty || host;
+  rerollBtn.classList.toggle("hidden", !canControlSpin);
+  closedBtn.classList.toggle("hidden", !canControlSpin);
 
   const locLabel = formatQuestLocation(quest);
   const facultyReelText = quest.faculty_singkatan
@@ -443,13 +762,19 @@ function renderActiveQuest() {
 
 function renderPolaroidFeed() {
   const feed = document.getElementById("polaroid-feed");
-  const reviews = appState.reviews || [];
+  const reviews = reviewScope === "mine" ? getMyReviews() : getAllReviews();
   document.getElementById("review-total-badge").textContent = `${reviews.length} Review`;
 
   if (!reviews.length) {
-    feed.innerHTML = `<div class="empty-state">Belum ada bukti makan siang yang diunggah. Ayo spin di Arena dan taklukkan kantin pertamamu!</div>`;
+    const emptyMsg =
+      reviewScope === "mine"
+        ? "Kamu belum mengunggah review. Selesaikan quest pertamamu di Arena Spin!"
+        : "Belum ada bukti makan siang yang diunggah. Ayo spin di Arena dan taklukkan kantin pertamamu!";
+    feed.innerHTML = `<div class="empty-state">${emptyMsg}</div>`;
     return;
   }
+
+  const myId = appState.user?.id;
 
   feed.innerHTML = reviews
     .map((r) => {
@@ -458,9 +783,16 @@ function renderPolaroidFeed() {
       const visual = r.photo
         ? `<img class="polaroid-photo" src="${r.photo}" alt="${escapeHtml(r.menu_nama)}" />`
         : `<div class="polaroid-photo">${escapeHtml(r.menu_ikon || "🍽️")}</div>`;
+      const isMine = Boolean(r.is_mine || (myId != null && String(r.user_id) === String(myId)));
+      const authorName = r.username || r.author || "Mahasiswa";
+
       return `
         <article class="polaroid-card">
           ${visual}
+          <div class="polaroid-author">
+            <span>👤 ${escapeHtml(authorName)}</span>
+            ${isMine ? `<span class="author-you-tag">Kamu</span>` : ""}
+          </div>
           <div class="polaroid-title">${escapeHtml(r.menu_nama)}</div>
           <div class="polaroid-meta">${escapeHtml(r.warung_nama)} • ${escapeHtml(r.faculty_singkatan || r.faculty_nama)} • ${escapeHtml(r.date)}</div>
           <div class="polaroid-stars">${stars}</div>
@@ -629,7 +961,7 @@ function renderPassport() {
 
   document.getElementById("stat-stamps").textContent = `${Object.keys(passport).length}`;
   document.getElementById("stat-mastered").textContent = unlockedWarungs;
-  document.getElementById("stat-missions").textContent = (appState.reviews || []).length;
+  document.getElementById("stat-missions").textContent = getMyReviews().length;
 
   const grid = document.getElementById("passport-stamps-grid");
   grid.innerHTML = (appState.faculties || [])
@@ -649,8 +981,44 @@ function renderPassport() {
     .join("");
 }
 
+function updateAuthModeUI(mode) {
+  authMode = mode;
+  document.querySelectorAll("#auth-mode-tabs .filter-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.authMode === mode);
+  });
+  const hint = document.getElementById("auth-mode-hint");
+  const submitBtn = document.getElementById("btn-auth-submit");
+  if (mode === "login") {
+    hint.textContent = "Masuk ke akun yang sudah ada untuk memuat ulang progres dan koleksimu.";
+    submitBtn.textContent = "🔑 Masuk";
+  } else {
+    hint.textContent = "Progres, poin, dan review dari sesi ini akan langsung tersimpan ke username barumu.";
+    submitBtn.textContent = "💾 Simpan Akun";
+  }
+}
+
+function openAuthModal() {
+  const user = appState.user || { username: "Tamu", is_guest: true };
+  const loggedInView = document.getElementById("auth-logged-in-view");
+  const guestView = document.getElementById("auth-guest-view");
+
+  if (!user.is_guest) {
+    loggedInView.classList.remove("hidden");
+    guestView.classList.add("hidden");
+    document.getElementById("auth-current-username").textContent = `@${user.username}`;
+  } else {
+    loggedInView.classList.add("hidden");
+    guestView.classList.remove("hidden");
+    document.getElementById("auth-form").reset();
+    updateAuthModeUI("register");
+  }
+
+  document.getElementById("auth-modal").classList.remove("hidden");
+}
+
 function renderAll() {
   renderSidebar();
+  renderPartyPanel();
   renderActiveQuest();
   renderPolaroidFeed();
   renderPokedex();
@@ -661,17 +1029,14 @@ function renderAll() {
 // 5. EVENT LISTENERS
 // ------------------------------------------------------------------------------
 document.addEventListener("DOMContentLoaded", async () => {
-  try {
-    const res = await fetch("/api/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ client_date: getLocalDateString() }),
-    });
-    const data = await res.json();
-    if (data.ok) appState = data.state;
-  } catch (_) {}
+  lastKnownPartySpinKey = getPartySpinKey(appState);
 
-  renderAll();
+  try {
+    await syncWithServer({ animateIfNewPartySpin: false });
+  } catch (_) {
+    renderAll();
+    managePartyPolling();
+  }
 
   // Navigasi 4 Tab
   document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -688,11 +1053,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   });
 
+  // 2-Tab Tembok Review (Semua Review / Review Saya)
+  document.querySelectorAll("#review-scope-tabs .filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      reviewScope = btn.dataset.scope || "all";
+      document.querySelectorAll("#review-scope-tabs .filter-btn").forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      renderPolaroidFeed();
+    });
+  });
+
   // Filter Pokédex Warung
-  document.querySelectorAll(".filter-btn").forEach((btn) => {
+  document.querySelectorAll("#dex-filters .filter-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       dexFilter = btn.dataset.filter;
-      document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+      document.querySelectorAll("#dex-filters .filter-btn").forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       renderPokedex();
     });
@@ -715,10 +1093,29 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (e.target === warungModal) warungModal.classList.add("hidden");
   });
 
+  // Party Controls
+  document.getElementById("btn-party-create").addEventListener("click", createParty);
+  document.getElementById("btn-party-join").addEventListener("click", joinParty);
+  document.getElementById("btn-party-leave").addEventListener("click", leaveParty);
+  document.getElementById("btn-copy-party-code").addEventListener("click", copyPartyCode);
+
+  const partyCodeInput = document.getElementById("input-party-code");
+  partyCodeInput.addEventListener("input", (e) => {
+    e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  });
+  partyCodeInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      joinParty();
+    }
+  });
+
   // Pemilih Mode Spin
   document.querySelectorAll(".mode-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      if (!isSpinning) updateModeUI(btn.dataset.mode);
+      if (isSpinning) return;
+      if (isInParty() && !isPartyHost()) return;
+      updateModeUI(btn.dataset.mode);
     });
   });
 
@@ -749,11 +1146,97 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (e.target === modal) modal.classList.add("hidden");
   });
 
+  // Modal Akun Pemain
+  const authModal = document.getElementById("auth-modal");
+  document.getElementById("btn-open-auth").addEventListener("click", openAuthModal);
+  document.getElementById("btn-close-auth-modal").addEventListener("click", () => {
+    authModal.classList.add("hidden");
+  });
+  authModal.addEventListener("click", (e) => {
+    if (e.target === authModal) authModal.classList.add("hidden");
+  });
+
+  document.querySelectorAll("#auth-mode-tabs .filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => updateAuthModeUI(btn.dataset.authMode));
+  });
+
+  document.getElementById("auth-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const submitBtn = document.getElementById("btn-auth-submit");
+    if (submitBtn.disabled) return;
+
+    const username = document.getElementById("auth-username").value.trim();
+    const password = document.getElementById("auth-password").value;
+    const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
+
+    submitBtn.disabled = true;
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username,
+          password,
+          client_date: getLocalDateString(),
+        }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || "Gagal memproses akun.");
+        return;
+      }
+
+      authModal.classList.add("hidden");
+      appState = data.state;
+      lastKnownPartySpinKey = getPartySpinKey(appState);
+      renderAll();
+      managePartyPolling();
+      showToast(
+        authMode === "login"
+          ? `👋 Selamat datang kembali, @${appState.user?.username || username}!`
+          : `✅ Akun @${appState.user?.username || username} berhasil disimpan!`
+      );
+    } catch (_) {
+      showToast("Gagal menghubungi server saat memproses akun.");
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("btn-auth-logout").addEventListener("click", async () => {
+    const btn = document.getElementById("btn-auth-logout");
+    if (btn.disabled) return;
+    btn.disabled = true;
+    try {
+      const res = await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_date: getLocalDateString() }),
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || "Gagal keluar dari akun.");
+        return;
+      }
+      authModal.classList.add("hidden");
+      appState = data.state;
+      lastKnownPartySpinKey = getPartySpinKey(appState);
+      renderAll();
+      managePartyPolling();
+      showToast("Berhasil keluar. Kamu sekarang dalam mode Tamu.");
+    } catch (_) {
+      showToast("Gagal menghubungi server.");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
   // Tutup modal dengan tombol Escape
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       modal.classList.add("hidden");
       warungModal.classList.add("hidden");
+      authModal.classList.add("hidden");
     }
   });
 
@@ -815,6 +1298,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       modal.classList.add("hidden");
       appState = data.state;
+      lastKnownPartySpinKey = getPartySpinKey(appState);
       renderAll();
 
       const repeatNote = data.summary.is_repeat ? " (Quest Ulangan 50%)" : "";
