@@ -150,26 +150,28 @@ function updateStarButtons(val) {
 function syncCompleteModalForParty() {
   const q = appState?.active_quest;
   const party = appState?.party;
+  const isHostParty = Boolean(q && q.is_party_quest && party && party.is_host);
   const isNonHostParty = Boolean(q && q.is_party_quest && party && !party.is_host);
 
   const fileInput = document.querySelector('input[type="file"]');
   if (!fileInput) return;
 
-  const modal = fileInput.closest(".modal, .modal-overlay, [role='dialog']") || document;
+  const modalEl = fileInput.closest(".modal, .modal-overlay, [role='dialog']") || document;
   const uploadWrapper =
     fileInput.closest(".form-group, .upload-zone, .upload-area, .photo-upload, label") ||
     fileInput.parentElement;
-  const photoPreviewImg = modal.querySelector("img");
-  const photoPreviewBox = document.getElementById("photo-preview-box") || photoPreviewImg?.parentElement;
-  const submitBtn =
-    document.getElementById("btn-submit-mission") ||
-    modal.querySelector('button[type="submit"], #btn-submit-complete, #btn-confirm-complete');
+  const photoPreviewBox = document.getElementById("photo-preview-box");
+  const photoPreviewImg =
+    (photoPreviewBox && photoPreviewBox.querySelector("img")) || modalEl.querySelector("img");
+  const submitBtn = modalEl.querySelector(
+    '#btn-submit-mission, button[type="submit"], #btn-confirm-complete'
+  );
 
   let partyPhotoNote = document.getElementById("party-photo-note");
   if (!partyPhotoNote && uploadWrapper && uploadWrapper.parentNode) {
     partyPhotoNote = document.createElement("p");
     partyPhotoNote.id = "party-photo-note";
-    partyPhotoNote.className = "hidden";
+    partyPhotoNote.className = "hint-text hidden";
     uploadWrapper.parentNode.insertBefore(partyPhotoNote, uploadWrapper);
   }
 
@@ -179,35 +181,38 @@ function syncCompleteModalForParty() {
     if (uploadWrapper) uploadWrapper.classList.add("hidden");
     if (partyPhotoNote) partyPhotoNote.classList.remove("hidden");
 
-    const hostFinished = Boolean(party.host_submitted || party.shared_photo);
-
     if (party.shared_photo) {
       if (partyPhotoNote) {
-        partyPhotoNote.textContent = "✅ Foto bukti diambil otomatis dari Host. Silakan isi rating & review kamu!";
+        partyPhotoNote.textContent =
+          "✅ Foto bukti diambil otomatis dari Host. Silakan isi rating & review kamu!";
       }
       if (photoPreviewImg) {
         photoPreviewImg.src = party.shared_photo;
         photoPreviewImg.classList.remove("hidden");
       }
-      if (photoPreviewBox) photoPreviewBox.classList.remove("hidden");
-      if (submitBtn) submitBtn.disabled = false;
-    } else if (hostFinished) {
-      // Host sudah submit tanpa foto -> non-Host boleh langsung submit (tanpa poin bonus foto)
-      if (partyPhotoNote) {
-        partyPhotoNote.textContent = "ℹ️ Host menyelesaikan tanpa foto bukti. Kamu bisa langsung isi rating & review (tanpa poin bonus foto).";
+      if (photoPreviewBox) {
+        photoPreviewBox.classList.remove("hidden");
+      } else if (photoPreviewImg && photoPreviewImg.parentElement) {
+        photoPreviewImg.parentElement.classList.remove("hidden");
       }
-      if (photoPreviewImg) photoPreviewImg.classList.add("hidden");
-      if (photoPreviewBox) photoPreviewBox.classList.add("hidden");
       if (submitBtn) submitBtn.disabled = false;
     } else {
-      // Host belum submit sama sekali
       if (partyPhotoNote) {
-        partyPhotoNote.textContent = "⏳ Menunggu Host menyelesaikan quest terlebih dahulu...";
+        partyPhotoNote.textContent = "⏳ Menunggu Host mengupload foto bukti terlebih dahulu...";
       }
       if (photoPreviewImg) photoPreviewImg.classList.add("hidden");
       if (photoPreviewBox) photoPreviewBox.classList.add("hidden");
       if (submitBtn) submitBtn.disabled = true;
     }
+  } else if (isHostParty) {
+    fileInput.disabled = false;
+    if (uploadWrapper) uploadWrapper.classList.remove("hidden");
+    if (partyPhotoNote) {
+      partyPhotoNote.textContent =
+        "Pastikan foto bukti mencakup menu semua anggota Party, karena foto ini akan dipakai bersama oleh seluruh tim.";
+      partyPhotoNote.classList.remove("hidden");
+    }
+    if (submitBtn) submitBtn.disabled = false;
   } else {
     fileInput.disabled = false;
     if (uploadWrapper) uploadWrapper.classList.remove("hidden");

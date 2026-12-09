@@ -860,6 +860,36 @@ def api_complete_quest():
         active.get("faculty_nama", ""),
     )
 
+    # Team Quest: unlock every party member's assigned menu (and drink) in this player's Pokédex
+    if active.get("is_party_quest"):
+        membership = PartyMember.query.filter_by(user_id=user.id).first()
+        if membership:
+            party = membership.party
+            menu_status = progress.setdefault("menu_status", {})
+
+            for member in party.members:
+                if member.user_id == user.id or not member.assigned_quest_json:
+                    continue
+
+                teammate_quest = json.loads(member.assigned_quest_json)
+                teammate_items = [
+                    teammate_quest.get("menu_id"),
+                    teammate_quest.get("drink_id"),
+                ]
+
+                for item_id in teammate_items:
+                    if not item_id:
+                        continue
+
+                    existing = menu_status.get(item_id, {})
+                    menu_status[item_id] = {
+                        "status": "completed",
+                        "photo": existing.get("photo") or photo,
+                        "rating": existing.get("rating", 0),
+                        "review": existing.get("review", ""),
+                        "completed_count": existing.get("completed_count", 0) + 1,
+                    }
+
     # Simpan ke tabel Review global agar muncul di tab "Semua Review" & "Review Saya"
     review_row = Review(
         id=f"rev_{user.id}_{int(datetime.now().timestamp() * 1000)}",
@@ -1198,6 +1228,31 @@ def api_party_report_closed():
         if m_user.id == user.id:
             my_quest = quest
             host_progress = m_progress
+
+    # Tandai semua menu & minuman anggota party sebagai 'discovered' untuk seluruh anggota
+    all_party_item_ids = []
+    for member in party.members:
+        if member.assigned_quest_json:
+            q_data = json.loads(member.assigned_quest_json)
+            if q_data.get("menu_id"):
+                all_party_item_ids.append(q_data["menu_id"])
+            if q_data.get("drink_id"):
+                all_party_item_ids.append(q_data["drink_id"])
+
+    for member in party.members:
+        m_user = member.user
+        m_progress = load_user_progress(m_user)
+        m_status = m_progress.setdefault("menu_status", {})
+        for item_id in all_party_item_ids:
+            if item_id not in m_status:
+                m_status[item_id] = {
+                    "status": "discovered",
+                    "photo": None,
+                    "rating": 0,
+                    "review": "",
+                    "completed_count": 0,
+                }
+        m_user.progress_json = json.dumps(m_progress, ensure_ascii=False)
 
     party.current_warung_id = wrg["id"]
     party.current_warung_nama = wrg["nama"]

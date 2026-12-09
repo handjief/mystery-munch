@@ -22,7 +22,7 @@ LEVELS = [
     {"min_poin": 0, "gelar": "Maba Kelaparan", "ikon": "🐣"},
     {"min_poin": 200, "gelar": "Pemburu Diskon", "ikon": "🧭"},
     {"min_poin": 400, "gelar": "Sepuh Kantin", "ikon": "👑"},
-    {"min_poin": 800, "gelar": "Legenda Kuliner Kampus", "ikon": "🏆"},
+    {"min_poin": 800, "gelar": "Legenda Kuliner UI", "ikon": "🏆"},
 ]
 
 # Kategori menu yang valid:
