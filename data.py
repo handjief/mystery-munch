@@ -4,10 +4,10 @@
 # ==============================================================================
 
 GAME_CONFIG = {
-    "poin_makan_berat": 10,          # Poin dasar Mode Makan Siang
-    "poin_paket_komplit": 20,        # Poin dasar Mode Paket Komplit
-    "poin_jajan": 5,                 # Poin dasar Mode Jajan / Ngemil
-    "poin_foto": 20,                 # Bonus jika mengunggah foto bukti
+    "poin_makan_berat": 40,          # Poin dasar Mode Makan Siang
+    "poin_paket_komplit": 50,        # Poin dasar Mode Paket Komplit
+    "poin_jajan": 30,                 # Poin dasar Mode Jajan / Ngemil
+    "poin_foto": 0,                  # GA JADI DIPAKE, FOTO SEKARANG MANDATORY
     "poin_review": 20,               # Bonus jika menulis review minimal 15 karakter
     "min_karakter_review": 15,       # Batas minimal karakter agar dapat poin review
     "poin_fakultas_baru": 50,        # Bonus kunjungan pertama kali ke suatu fakultas
@@ -20,9 +20,9 @@ GAME_CONFIG = {
 
 LEVELS = [
     {"min_poin": 0, "gelar": "Maba Kelaparan", "ikon": "🐣"},
-    {"min_poin": 100, "gelar": "Pemburu Diskon", "ikon": "🧭"},
-    {"min_poin": 250, "gelar": "Sepuh Kantin", "ikon": "👑"},
-    {"min_poin": 500, "gelar": "Legenda Kuliner Kampus", "ikon": "🏆"},
+    {"min_poin": 200, "gelar": "Pemburu Diskon", "ikon": "🧭"},
+    {"min_poin": 400, "gelar": "Sepuh Kantin", "ikon": "👑"},
+    {"min_poin": 800, "gelar": "Legenda Kuliner Kampus", "ikon": "🏆"},
 ]
 
 # Kategori menu yang valid:

@@ -758,33 +758,50 @@ def api_complete_quest():
     if not active:
         return jsonify({"ok": False, "error": "Tidak ada quest aktif untuk diselesaikan."}), 400
 
-    photo = payload.get("photo")
+    photo = (payload.get("photo") or "").strip()
 
     if active.get("is_party_quest"):
         membership = PartyMember.query.filter_by(user_id=user.id).first()
         if membership:
             party = membership.party
             if user.id == party.host_user_id:
-                # Host: simpan foto bukti ke party agar dipakai seluruh anggota, boleh submit tanpa foto
-                if photo:
-                    party.shared_photo = photo
-                party.host_submitted = True    
-
+                # Host Party: wajib upload foto bukti
+                if not photo:
+                    return jsonify({
+                        "ok": False,
+                        "error": "Host wajib mengupload foto bukti terlebih dahulu sebelum menyelesaikan Team Quest!",
+                    }), 400
+                party.shared_photo = photo
+                if hasattr(party, "host_submitted"):
+                    party.host_submitted = True
             else:
-                # Bukan Host: abaikan upload dari client, wajib pakai foto dari Host
-                if not party.host_submitted and not party.shared_photo:
+                # Anggota Party (non-Host): wajib pakai foto dari Host
+                if not party.shared_photo:
                     return jsonify({
                         "ok": False,
                         "error": "Menunggu Host mengupload foto bukti terlebih dahulu sebelum kamu bisa menyelesaikan Team Quest!",
                     }), 400
-                # Samakan foto dengan Host (bisa berupa foto atau None)
                 photo = party.shared_photo
+        else:
+            # Fallback jika quest party masih aktif tapi user sudah keluar dari party
+            if not photo:
+                return jsonify({
+                    "ok": False,
+                    "error": "Foto bukti makanan wajib diupload sebelum menyelesaikan quest!",
+                }), 400
+    else:
+        # Solo Quest: wajib upload foto bukti
+        if not photo:
+            return jsonify({
+                "ok": False,
+                "error": "Foto bukti makanan wajib diupload sebelum menyelesaikan quest!",
+            }), 400
 
     rating = max(1, min(5, int(payload.get("rating") or 5)))
     review_text = (payload.get("review") or "").strip()
 
     base_pts = get_base_points_for_mode(active["mode"])
-    photo_pts = GAME_CONFIG["poin_foto"] if photo else 0
+    photo_pts = 0
     review_pts = GAME_CONFIG["poin_review"] if len(review_text) >= GAME_CONFIG["min_karakter_review"] else 0
 
     passport = progress.setdefault("passport", {})
@@ -1014,6 +1031,12 @@ def api_party_spin():
     party = membership.party
     if party.host_user_id != user.id:
         return jsonify({"ok": False, "error": "Hanya Host party yang dapat memutar mesin slot!"}), 403
+
+    if len(party.members) < 2:
+            return jsonify({
+                "ok": False,
+                "error": "Minimal 2 pemain di dalam Party untuk memulai Team Quest!",
+            }), 400
 
     host_progress = sync_daily_reset(load_user_progress(user), client_date)
 

@@ -704,6 +704,9 @@ function getActiveQuestLocks() {
 function updateArenaLocks() {
   const { hasSoloQuest, hasPartyQuest, activeMode } = getActiveQuestLocks();
   const party = appState?.party || null;
+  const memberCount = Array.isArray(party?.members) ? party.members.length : 0;
+  const notEnoughMembers = Boolean(party && party.code && memberCount < 2);
+  const spinning = typeof isSpinning !== "undefined" && isSpinning;
 
   // Cek apakah ada anggota party yang sudah dapat menu tapi belum selesai review
   const hasPendingPartyMembers = Boolean(
@@ -738,11 +741,59 @@ function updateArenaLocks() {
     }
   });
 
-  // Kunci tombol Spin Host jika masih ada anggota party yang belum selesai review
+  // Kunci tombol Spin & Reroll sesuai tab, role Host, jumlah anggota, dan status review
   const spinBtn = document.getElementById("btn-spin");
-  if (spinBtn && party && party.is_host && hasPendingPartyMembers) {
-    spinBtn.disabled = true;
-    spinBtn.title = "Menunggu semua anggota menyelesaikan quest & review";
+  const rerollBtn = document.getElementById("btn-reroll");
+
+  if (arenaTab === "team" && party && party.code) {
+    if (!party.is_host) {
+      if (spinBtn) {
+        spinBtn.disabled = true;
+        spinBtn.textContent = "⏳ Menunggu Host Spin";
+        spinBtn.title = "Hanya Host yang bisa memutar mesin slot";
+      }
+      if (rerollBtn) rerollBtn.disabled = true;
+    } else if (notEnoughMembers) {
+      if (spinBtn) {
+        spinBtn.disabled = true;
+        spinBtn.textContent = "👥 Minimal 2 Pemain";
+        spinBtn.title = "Minimal 2 pemain di dalam Party untuk memulai Team Quest";
+      }
+      if (rerollBtn) {
+        rerollBtn.disabled = true;
+        rerollBtn.title = "Minimal 2 pemain di dalam Party untuk Reroll Team Quest";
+      }
+    } else if (hasPendingPartyMembers) {
+      if (spinBtn) {
+        spinBtn.disabled = true;
+        spinBtn.textContent = "🎲 Spin Party Sekarang";
+        spinBtn.title = "Menunggu semua anggota menyelesaikan quest & review";
+      }
+      if (rerollBtn && !spinning) {
+        rerollBtn.disabled = false;
+        rerollBtn.title = "";
+      }
+    } else {
+      if (spinBtn && !spinning) {
+        spinBtn.disabled = false;
+        spinBtn.textContent = "🎲 Spin Party Sekarang";
+        spinBtn.title = "";
+      }
+      if (rerollBtn && !spinning) {
+        rerollBtn.disabled = false;
+        rerollBtn.title = "";
+      }
+    }
+  } else if (arenaTab === "solo") {
+    if (spinBtn && !spinning) {
+      spinBtn.disabled = hasSoloQuest;
+      spinBtn.textContent = "🎲 Spin Sekarang";
+      spinBtn.title = "";
+    }
+    if (rerollBtn && !spinning) {
+      rerollBtn.disabled = false;
+      rerollBtn.title = "";
+    }
   }
 }
 
@@ -857,6 +908,8 @@ function renderPartyPanel() {
       `;
     })
     .join("");
+    
+  updateArenaLocks();
 }
 
 function resetReelsToMystery() {
@@ -948,12 +1001,12 @@ function renderActiveQuest() {
   document.getElementById("quest-newfac-badge").classList.toggle("hidden", !quest.is_new_faculty);
 
   const cfg = appState.config || {};
-  const photoBonus = cfg.poin_foto ?? cfg.bonus_foto ?? 20;
   const reviewBonus = cfg.poin_review ?? cfg.bonus_review ?? 20;
   const newFacBonus = cfg.poin_fakultas_baru ?? cfg.bonus_fakultas_baru ?? 50;
+  const repeatRatio = cfg.rasio_poin_ulangan ?? 0.5;
 
-  const maxPts = quest.base_points + photoBonus + reviewBonus + (quest.is_new_faculty ? newFacBonus : 0);
-  const finalMax = quest.is_repeat_menu ? Math.ceil(maxPts * 0.5) : maxPts;
+  const maxPts = quest.base_points + reviewBonus + (quest.is_new_faculty ? newFacBonus : 0);
+  const finalMax = quest.is_repeat_menu ? Math.ceil(maxPts * repeatRatio) : maxPts;
   document.getElementById("quest-points-est").textContent = `+${finalMax}`;
 
   updateArenaLocks();
