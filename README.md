@@ -1,4 +1,4 @@
-# Mystery Munch — Campus Culinary Adventure Game
+# Mystery Munch — Website Gacha Kantin Kampus
 
 **Mystery Munch** adalah aplikasi web bertema eksplorasi kuliner kampus. Alih-alih menjadi pencari tempat makan terdekat yang praktis, Mystery Munch menantang mahasiswa keluar dari zona nyaman dengan mengacak **kantin/fakultas, warung, dan menu** lewat mekanik mesin slot—baik dimainkan sendirian (*Solo Quest*) maupun berkelompok (*Team Quest*).
 
